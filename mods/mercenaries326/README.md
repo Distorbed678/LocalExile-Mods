@@ -39,6 +39,7 @@ Editable in Waypoint or `data/mods/mercenaries326.json`:
 | `enableLuminarySmallNodes` | `true` | Grant all 7 Luminary small passives (+30% Mercenary & Minion Life, +45% Mercenary & Minion Damage, +20% Link Cast Speed, +35% Light Radius) |
 
 Saving a setting, or `/mod_reload mercenaries326`, reloads the mod, which can send your active mercenary to the reserve: invite them again in town.
+Until your next area change, `/merc326 status` then shows LECE as a vanilla client; the plugin itself keeps working.
 
 ## Compatibility
 

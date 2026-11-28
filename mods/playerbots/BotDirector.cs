@@ -825,6 +825,9 @@ sealed partial class BotDirector
             (int X, int Y) spawnAt;
             lock (_bots) spawnAt = ((int)Math.Round(bot.X), (int)Math.Round(bot.Y));
             var player = BotPlay.Open(record, bot.Account, host);
+            // The town's NPCs and stashes, which a client's entry sets: the bot's walk goes around them as clients draw it.
+            uint blocker = 0xf0000000;
+            foreach (var b in host.StationaryBlockers) player.SetBlocker(blocker++, b.X, b.Y, b.Size, b.CollisionRadius);
             bot.Body = player;
             bot.WalkOrderedTo = null;
             await BotPlay.InitializeControlledPlayer(player, host, _stop.Token, spawnAt);

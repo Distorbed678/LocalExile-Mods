@@ -426,8 +426,8 @@ public sealed class Mercenaries326Mod : IMod, IDisposable
             return;
         }
         await player.Commands!.Reply(join
-            ? "Asked for a hire duel (join party). If none starts, you need a free permanent slot and the wager gold, and the area must be yours."
-            : "Asked for a hire duel (send to reserve). If none starts, you need a free permanent slot and the wager gold, and the area must be yours.");
+            ? "Asked for a hire duel (join party). Close their window to start it. If none starts, you need a free permanent slot and the wager gold, and the area must be yours."
+            : "Asked for a hire duel (send to reserve). Close their window to start it. If none starts, you need a free permanent slot and the wager gold, and the area must be yours.");
     }
 
     async Task HandleEquipUniqueBodyArmourFallback(Player player, string[] args)

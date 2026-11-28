@@ -440,7 +440,7 @@ sealed partial class BotDirector
         _log.Write(bot.Account, bot.Name, $"взял квест {quest.Id} «{quest.Name}», открывает портал: {quest.Where}");
     }
 
-    void FinishQuest(Bot bot, DateTime now)
+    internal void FinishQuest(Bot bot, DateTime now)
     {
         if (bot.QuestIndex >= _route.Count)
         {
@@ -474,7 +474,7 @@ sealed partial class BotDirector
             else
             {
                 int gained = quest.Side ? 1 : _random.Next(1, 3);
-                int maxLevel = IsPersistent ? Math.Max(bot.Level + gained, LevelsForTown(bot.Town).Max) : LevelsForTown(bot.Town).Max;
+                int maxLevel = IsPersistent ? Math.Max(bot.Level, LevelsForTown(bot.Town).Max) : LevelsForTown(bot.Town).Max;
                 bot.Level = Math.Min(Math.Min(100, maxLevel), bot.Level + gained);
                 _log.Write(bot.Account, bot.Name, $"выполнил квест {quest.Id} «{quest.Name}», уровень {bot.Level}");
                 Loot(bot, quest.Where);

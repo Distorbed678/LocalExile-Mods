@@ -48,6 +48,31 @@ public class BotResumeLimitTests
     }
 
     [Fact]
+    public void Persistent_mode_keeps_a_campaign_level_within_its_town_and_never_lowers_it()
+    {
+        string dir = Directory.CreateTempSubdirectory("bot-levels-").FullName;
+        string db = Path.Combine(dir, "test.db"), state = Path.Combine(dir, "bots.json");
+        Saves.Open(db);
+        try
+        {
+            var route = Enumerable.Range(0, 20).Select(i => new BotQuest("Act 1", "1_1_town", $"q{i}", $"q{i}", "The Coast", false)).ToList();
+            var director = new BotDirector(new(PersistenceMode: "persistent", DeathChancePerQuest: 0), route, new BotLog(dir), _ => { }, state);
+            foreach (var (from, to) in new[] { (1, 3), (40, 40) })
+            {
+                var bot = new Bot
+                {
+                    AccountId = Guid.NewGuid(), CharacterId = Guid.NewGuid(), Account = "Levels_bot", Name = "BotLevels" + Guid.NewGuid().ToString("N"),
+                    Class = CharacterClass.Witch, PeerId = 1, Town = "1_1_town", Level = from, GearLevel = from,
+                };
+                for (int i = 0; i < 10; i++) director.FinishQuest(bot, DateTime.UtcNow);
+                Assert.Equal(10, bot.QuestIndex);
+                Assert.Equal(to, bot.Level);
+            }
+        }
+        finally { TestEnvironment.ReleaseSaves(db); Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Persistent_mode_recovers_missing_state_from_sqlite_and_retains_endgame_characters()
     {
         string dir = Directory.CreateTempSubdirectory("bot-persistent-").FullName;

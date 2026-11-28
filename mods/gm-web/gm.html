@@ -109,7 +109,7 @@ const I18N={"zh":{"title":"LocalExile GM 工具","trade":"交易行 »","searchP
 const UP=true;
 const urlLang=new URLSearchParams(location.search).get('lang');
 let LANG=urlLang==='zh'||urlLang==='en'?urlLang:localStorage.getItem('lang')||((navigator.language||'zh').toLowerCase().startsWith('zh')?'zh':'en');
-const t=k=>(I18N[LANG]&&I18N[LANG][k])||I18N.zh[k]||k;
+const t=k=>((I18N[LANG]&&I18N[LANG][k])||I18N.zh[k]||k).replace('http://127.0.0.1:6111',SERVED?location.origin:'$&');
 const L=(a,b)=>LANG==='zh'?a:b;
 const SERVED=location.protocol==='http:';
 const LIST=document.getElementById('list'),Q=document.getElementById('q'),
@@ -208,6 +208,10 @@ async function copy(text,btn){
   setTimeout(()=>{btn.textContent=old;btn.classList.remove('ok');},900);
 }
 function status(msg,cls){STATUS.textContent=msg;STATUS.className=cls||'';}
+function sent(msg,j){
+  if(j.fuse==='failed')status(msg+' · '+t('fuseFail')+j.fuseError,'err');
+  else status(msg,'ok');
+}
 async function send(){
   const cmd=CMD.value.trim();
   if(!cmd){status(t('pickFirst'),'err');return;}
@@ -217,7 +221,7 @@ async function send(){
     const r=await fetch('/run',{method:'POST',body:cmd});
     if(r.status===503){status(t('nobody'),'err');return;}
     if(!r.ok){status(t('sendFail')+r.status,'err');return;}
-    status(t('sentOk'),'ok');
+    sent(t('sentOk'),await r.json());
     refreshFuse();
   }catch(_){status(t('noServer'),'err');}
 }
@@ -227,7 +231,7 @@ async function runNow(cmd,btn){
   try{
     const r=await fetch('/run',{method:'POST',body:cmd});
     btn.textContent=r.status===503?t('nobodyShort'):r.ok?t('sentOkShort'):'HTTP '+r.status;
-    if(r.ok)status(t('sentPrefix')+cmd,'ok');
+    if(r.ok)sent(t('sentPrefix')+cmd,await r.json());
     refreshFuse();
   }catch(_){btn.textContent=t('noServerShort');status(t('noServer'),'err');}
   setTimeout(()=>{btn.textContent=old;btn.disabled=false;},1200);

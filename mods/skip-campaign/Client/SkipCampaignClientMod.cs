@@ -5,7 +5,7 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.SkipCampaign.Client;
 
 /// <summary>
-/// Client half of <c>skip-campaign</c> targeting <c>LocalExile.Client.Sdk</c> (<c>&gt;=0.3.0 &lt;2.0.0</c>).
+/// Client half of <c>skip-campaign</c> targeting <c>LocalExile.Client.Sdk</c> (<c>&gt;=1.2.0 &lt;2.0.0</c>).
 /// Injects an opt-in <c>Skip Campaign</c> mode checkbox into every <c>0xdc35</c> league card via
 /// <see cref="ScreenSlot.LeagueCardModes"/>, keeps a synchronized mirror checkbox in
 /// <see cref="ScreenSlot.CreateCharacterBar"/>, tags outgoing <c>C-&gt;S 0x12</c> (<c>CreateCharacter.S78</c>)
@@ -100,7 +100,8 @@ public sealed class SkipCampaignClientMod : IClientMod
 
     private const float ArrivalBannerDurationSeconds = 7.0f;
 
-    private readonly Dictionary<string, bool> _optInByLeague = new(StringComparer.OrdinalIgnoreCase);
+    // Every league card seen: the registration keeps its own checked state per league across card rebuilds.
+    private readonly HashSet<string> _leagueIds = new(StringComparer.OrdinalIgnoreCase);
 
     private IClientContext? _context;
     private ILeagueModeRegistration? _leagueModeReg;
@@ -110,49 +111,18 @@ public sealed class SkipCampaignClientMod : IClientMod
     private ILabel? _mirrorStatusLabel;
     private IUiWindow? _arrivalBannerWindow;
     private float _arrivalBannerRemainingSeconds;
-    private string? _activeLeague;
-    private bool _globalOptIn;
-    private bool _hasPendingMirrorBroadcast;
+    private bool _optIn;
     private bool _syncingUi;
     private bool _unloading;
 
     public ILeagueModeRegistration? LeagueModeRegistration => _leagueModeReg;
     public ISlotAttachment? CreateCharacterBarAttachment => _barAttachment;
-    public string? ActiveLeague => _activeLeague;
+
+    /// <summary>The choice for the character being created: every checkbox shows it, whatever the league.</summary>
+    public bool OptIn => _optIn;
     public SkipCampaignAppliedNotice? LastAppliedNotice { get; private set; }
     public ulong? LastToastId { get; private set; }
     public int PreservedOnFailureCount { get; private set; }
-
-    public bool IsOptInEnabled(string? leagueId = null)
-    {
-        if (!string.IsNullOrWhiteSpace(leagueId))
-        {
-            string trimmed = leagueId.Trim();
-            if (_optInByLeague.TryGetValue(trimmed, out bool perLeague))
-            {
-                return perLeague;
-            }
-
-            string stripped = StripModePrefixes(trimmed);
-            if (!string.Equals(stripped, trimmed, StringComparison.OrdinalIgnoreCase) &&
-                _optInByLeague.TryGetValue(stripped, out bool baseLeague))
-            {
-                return baseLeague;
-            }
-
-            if (_optInByLeague.Count > 0 && _optInByLeague.Keys.Any(k => !IsSyntheticLeagueId(k)))
-            {
-                return false;
-            }
-        }
-
-        return _globalOptIn;
-    }
-
-    private static bool IsSyntheticLeagueId(string key) =>
-        key.StartsWith("league_", StringComparison.OrdinalIgnoreCase) &&
-        key.Length > 7 &&
-        int.TryParse(key.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     public void Load(IClientContext context)
     {
@@ -243,10 +213,8 @@ public sealed class SkipCampaignClientMod : IClientMod
             _barAttachment = null;
         }
 
-        _optInByLeague.Clear();
-        _activeLeague = null;
-        _globalOptIn = false;
-        _hasPendingMirrorBroadcast = false;
+        _leagueIds.Clear();
+        _optIn = false;
         _syncingUi = false;
         _context = null;
     }
@@ -258,13 +226,8 @@ public sealed class SkipCampaignClientMod : IClientMod
             return;
         }
 
-        string normalized = leagueId.Trim();
-        _optInByLeague[normalized] = isChecked;
-        _activeLeague = normalized;
-        _globalOptIn = isChecked;
-        _hasPendingMirrorBroadcast = false;
-
-        SyncMirrorControlState();
+        _leagueIds.Add(leagueId);
+        SetOptIn(isChecked);
     }
 
     private void OnLeagueOverlayFilled(LeagueOverlayFilledEventArgs args)
@@ -275,36 +238,12 @@ public sealed class SkipCampaignClientMod : IClientMod
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_activeLeague) ||
-            !args.Cards.Any(c => string.Equals(c.LeagueId, _activeLeague, StringComparison.OrdinalIgnoreCase)))
+        foreach (LeagueCardInfo card in args.Cards)
         {
-            _activeLeague = args.Cards[0].LeagueId;
+            _leagueIds.Add(card.LeagueId);
         }
 
-        bool broadcastMirror = _hasPendingMirrorBroadcast;
-        _hasPendingMirrorBroadcast = false;
-        _syncingUi = true;
-        try
-        {
-            foreach (LeagueCardInfo card in args.Cards)
-            {
-                if (!_optInByLeague.ContainsKey(card.LeagueId))
-                {
-                    bool initial = broadcastMirror ? _globalOptIn : false;
-                    _optInByLeague[card.LeagueId] = initial;
-                    if (broadcastMirror && _leagueModeReg is not null)
-                    {
-                        _leagueModeReg.SetChecked(card.LeagueId, initial);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            _syncingUi = false;
-        }
-
-        SyncMirrorControlState();
+        SetOptIn(_optIn);
     }
 
     private void OnPreGameScreenChanged(PreGameScreenChangedEventArgs args)
@@ -360,14 +299,14 @@ public sealed class SkipCampaignClientMod : IClientMod
             BindAndSyncMirrorControl();
         }
 
-        if (IsOptInEnabled(ctx.League))
+        if (_optIn)
         {
             ctx.SetOption(SkipCampaignProtocol.OptionKey, SkipCampaignProtocol.OptionEnabledValue);
             _context?.Logger.Info($"CharacterCreating: attached skip_campaign=1 for '{ctx.Name}' in '{ctx.League}'.");
         }
         else
         {
-            _context?.Logger.Info($"CharacterCreating: normal start for '{ctx.Name}' in '{ctx.League}' (activeLeague='{_activeLeague}', global={_globalOptIn}).");
+            _context?.Logger.Info($"CharacterCreating: normal start for '{ctx.Name}' in '{ctx.League}'.");
         }
     }
 
@@ -384,7 +323,7 @@ public sealed class SkipCampaignClientMod : IClientMod
             return;
         }
 
-        ResetAllToggles();
+        SetOptIn(false);
     }
 
     private void OnDisconnected(string? _) => DispatchOnGameThread(() =>
@@ -495,80 +434,18 @@ public sealed class SkipCampaignClientMod : IClientMod
             return;
         }
 
-        _globalOptIn = isChecked;
-        if (!string.IsNullOrWhiteSpace(_activeLeague))
-        {
-            _optInByLeague[_activeLeague] = isChecked;
-            if (_leagueModeReg is not null)
-            {
-                _syncingUi = true;
-                try
-                {
-                    _leagueModeReg.SetChecked(_activeLeague, isChecked);
-                }
-                finally
-                {
-                    _syncingUi = false;
-                }
-            }
-        }
-        else
-        {
-            _hasPendingMirrorBroadcast = true;
-        }
-
-        UpdateMirrorStatusLabel(isChecked);
+        SetOptIn(isChecked);
     }
 
-    private void SyncMirrorControlState()
+    private void SetOptIn(bool isChecked)
     {
-        bool checkedState = IsOptInEnabled(_activeLeague);
-        if (_mirrorCheckBox is not null)
-        {
-            _syncingUi = true;
-            try
-            {
-                if (_mirrorCheckBox.IsChecked != checkedState)
-                {
-                    _mirrorCheckBox.IsChecked = checkedState;
-                }
-            }
-            finally
-            {
-                _syncingUi = false;
-            }
-        }
-
-        UpdateMirrorStatusLabel(checkedState);
-    }
-
-    private void UpdateMirrorStatusLabel(bool enabled)
-    {
-        if (_mirrorStatusLabel is not null)
-        {
-            _mirrorStatusLabel.Text = enabled ? "Endgame Start" : "Normal Start";
-        }
-    }
-
-    private void ResetAllToggles()
-    {
-        _globalOptIn = false;
-        _hasPendingMirrorBroadcast = false;
-
-        List<string> leaguesToClear = [.. _optInByLeague.Keys];
-        if (!string.IsNullOrWhiteSpace(_activeLeague) &&
-            !leaguesToClear.Contains(_activeLeague, StringComparer.OrdinalIgnoreCase))
-        {
-            leaguesToClear.Add(_activeLeague);
-        }
-
+        _optIn = isChecked;
         _syncingUi = true;
         try
         {
-            foreach (string league in leaguesToClear)
+            foreach (string leagueId in _leagueIds)
             {
-                _optInByLeague[league] = false;
-                _leagueModeReg?.SetChecked(league, false);
+                _leagueModeReg?.SetChecked(leagueId, isChecked);
             }
         }
         finally
@@ -577,6 +454,30 @@ public sealed class SkipCampaignClientMod : IClientMod
         }
 
         SyncMirrorControlState();
+    }
+
+    private void SyncMirrorControlState()
+    {
+        if (_mirrorCheckBox is not null)
+        {
+            _syncingUi = true;
+            try
+            {
+                if (_mirrorCheckBox.IsChecked != _optIn)
+                {
+                    _mirrorCheckBox.IsChecked = _optIn;
+                }
+            }
+            finally
+            {
+                _syncingUi = false;
+            }
+        }
+
+        if (_mirrorStatusLabel is not null)
+        {
+            _mirrorStatusLabel.Text = _optIn ? "Endgame Start" : "Normal Start";
+        }
     }
 
     private void DispatchOnGameThread(Action action)
@@ -608,25 +509,4 @@ public sealed class SkipCampaignClientMod : IClientMod
         string.Equals(areaId, SkipCampaignProtocol.DefaultStartingAreaId, StringComparison.OrdinalIgnoreCase)
             ? "Karui Shores"
             : areaId;
-
-    private static string StripModePrefixes(string league)
-    {
-        string current = league;
-        bool stripped;
-        do
-        {
-            stripped = false;
-            foreach (string prefix in new[] { "SSF ", "Hardcore ", "HC ", "Ruthless " })
-            {
-                if (current.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    current = current[prefix.Length..].Trim();
-                    stripped = true;
-                }
-            }
-        }
-        while (stripped);
-
-        return current;
-    }
 }

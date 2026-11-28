@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using GameServer.Core.Protocol.Instance;
 using AccountCharacter = GameServer.Core.Accounts.Character;
 
 namespace GameServer.Modules.PlayerBots;
@@ -53,14 +55,27 @@ public static partial class BotPlay
         {
             if (player.Frames.Running)
             {
-                // Run PlayerLeaving on the area's frame so SharedMonsters.LeaveArea emits 0x02bd RemoveObject to viewers.
-                try { await player.Frames.Run(() => GameEvents.RunPlayerLeaving(player, "left")); }
+                // Only the removals, not PlayerLeaving: modules would take the bot for a member who left (a Deepwater run fails).
+                try { await player.Frames.Run(() => RemoveObjects(player)); }
                 catch (Exception) { }
             }
             player.Frames.Detach(player);
             try { await updates; } catch (OperationCanceledException) { }
             Program.GameLogicOrNull?.Save(player, prepared: BodyOf(player).Prepared);
             Program.GameLogicOrNull?.Left(player);
+        }
+    }
+
+    // The others' clients take a bot's object and its minions away.
+    static void RemoveObjects(Player player)
+    {
+        if (!player.Area.Owned) return;
+        foreach (uint id in player.MinionOrigins.Keys.Prepend(player.Id))
+        {
+            var remove = InstanceProtocol.RemoveObject(id);
+            // Removals are the last phase of a frame; LocalExile v0.6.1-beta does not set this key itself.
+            BinaryPrimitives.WriteUInt32BigEndian(remove.AsSpan(6), uint.MaxValue);
+            Program.ToArea(player, remove, $"0x02bd bot object 0x{id:x} leaves the area", except: player);
         }
     }
 }

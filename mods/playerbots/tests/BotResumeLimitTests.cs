@@ -44,6 +44,7 @@ public class BotResumeLimitTests
         Assert.Equal((10, 15), BotDirector.TownBounds(new(MaxBots: 100, TownBotsMode: "custom", TownBots: [10, 15]), 11));
         Assert.Equal((0, 0), BotDirector.TownBounds(new(MaxBots: 100, TownBotsMode: "custom", TownBots: [0, 0]), 11));
         Assert.Equal((12, 12), BotDirector.TownBounds(new(MaxBots: 12, TownBotsMode: "custom", TownBots: [20, 30]), 11));
+        Assert.Equal((25, 25), BotDirector.TownBounds(new(MaxBots: 1000, TownBotsMode: "custom", TownBots: [60, 100]), 11));
         Assert.Equal((0, 100), BotDirector.TownBounds(new(MaxBots: 100, TownBotsMode: "organic"), 11));
     }
 

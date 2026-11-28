@@ -30,9 +30,9 @@
       "description": "Automatic scales each town from Most bots; Custom uses Bots per town (lower or boosted); Organic never backfills towns and only shows bots whose own quests bring them there."
     },
     "townBots": {
-      "type": "range", "of": "integer", "default": [2, 5], "min": 0, "max": 100,
+      "type": "range", "of": "integer", "default": [2, 5], "min": 0, "max": 25,
       "label": "Bots per town (Custom)",
-      "description": "Visiting bots kept in a town you are in when Town visitors is set to Custom."
+      "description": "Visiting bots kept in a town you are in when Town visitors is set to Custom, at most 25."
     },
     "persistenceMode": {
       "type": "choice", "default": "cycling",

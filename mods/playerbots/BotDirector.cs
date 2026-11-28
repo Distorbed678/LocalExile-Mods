@@ -90,7 +90,7 @@ sealed partial class BotDirector
     Task? _running;
     BotMcpServer? _mcp;
     static int _nextPeer = 0x38000000;
-    const int StandApart = 20;
+    const int StandApart = 20, MaxTownBots = 25;
     const string EndgameTown = "2_11_endgame_town";
 
     readonly string _statePath;
@@ -114,13 +114,14 @@ sealed partial class BotDirector
         if (mode == "organic") return (0, Math.Max(10, limit));
         if (mode == "custom")
         {
+            limit = Math.Min(MaxTownBots, limit);
             int lo = settings.TownBots is [var a, ..] ? Math.Clamp(a, 0, limit) : Math.Min(2, limit);
             int hi = settings.TownBots is [_, var b, ..] ? Math.Clamp(b, lo, limit) : Math.Clamp(Math.Max(lo, 5), lo, limit);
             return (lo, hi);
         }
         int towns = Math.Max(1, townCount);
         int denom = towns * 100;
-        int autoMax = Math.Clamp((limit * 55 + denom - 1) / denom, 1, Math.Min(25, limit));
+        int autoMax = Math.Clamp((limit * 55 + denom - 1) / denom, 1, Math.Min(MaxTownBots, limit));
         int autoMin = limit >= towns ? Math.Clamp((limit * 22) / denom, 1, autoMax) : 0;
         return (autoMin, autoMax);
     }
@@ -786,6 +787,8 @@ sealed partial class BotDirector
                 {
                     lock (_bots) if (_bots.Count >= _settings.MaxBots) break;
                     Spawn(town);
+                    // One new character (account, build and body) per town per tick.
+                    break;
                 }
                 else
                 {

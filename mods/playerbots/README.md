@@ -34,7 +34,7 @@ where they were.
 |---|---|---|
 | `maxBots` | 100 | bots at most across the whole server |
 | `townBotsMode` | auto | `auto` (scaled from `maxBots`), `custom` (uses `townBots`), or `organic` (life cycle only, no backfill) |
-| `townBots` | 2 to 5 | visiting bots per town in `custom` mode (lower or boosted, capped by `maxBots`) |
+| `townBots` | 2 to 5 | visiting bots per town in `custom` mode (lower or boosted, at most 25 and `maxBots`) |
 | `persistenceMode` | cycling | `cycling` (retire after Epilogue) or `persistent` (level 1–100 world, endgame Karui Shores, SQLite recovery, no act warping) |
 | `firstSpawnSeconds` | 60 | how long after the Gateway starts the first bot is created |
 | `spawnIntervalSeconds` | 60 | how often a new bot is created, while there are fewer than the most |

@@ -10,6 +10,9 @@
   beside this repository); the notes name that checkout's commit. The mod's build goes to out/, never into that checkout's
   Mods/Binaries/. The LocalExile modules it references (Game, and Harvest or Social for some) are built in Release into
   their own bin/ there, which a running Gateway reloads: stop it first, or use another checkout.
+  A mod with a nativeClient block in its mod.json also ships its client half for LECE: its Client/*.csproj, built against
+  the LocalExile.Client.Sdk package in -ClientSdkFeed (a folder holding the .nupkg of a LocalExile-ClientExtender release),
+  and its payload folder.
   -Tag (<id>-v<version>, as the release workflow passes it) fails when the mod's mod.json has another version.
   Run from the repository root: tools/build-release.ps1 itemquantity
 #>
@@ -17,6 +20,7 @@ param(
     [Parameter(Position = 0)][string]$Id,
     [string]$Tag,
     [string]$LocalExileRoot,
+    [string]$ClientSdkFeed,
     [string]$OutFolder
 )
 $ErrorActionPreference = 'Stop'
@@ -81,6 +85,26 @@ if ($projects.Count -eq 1) {
     Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -notin 'README.md', 'bin', 'obj' } |
         Copy-Item -Destination $stage -Recurse
     $built = 'script'
+}
+
+# The client half, where Waypoint looks for it: the assembly beside mod.json, the payload folder as it is.
+if ($manifest.nativeClient) {
+    $assembly = [string]$manifest.nativeClient.assembly
+    if ($assembly) {
+        $clients = @(Get-ChildItem -LiteralPath (Join-Path $folder 'Client') -Filter '*.csproj' -File)
+        if ($clients.Count -ne 1) { throw "mods/$Id names the client assembly $assembly and needs one project in its Client folder." }
+        if (-not $ClientSdkFeed) { throw "$Id has a client half: pass -ClientSdkFeed, a folder with the LocalExile.Client.Sdk .nupkg." }
+        $feed = (Resolve-Path -LiteralPath $ClientSdkFeed).Path
+        $output = Join-Path $OutFolder "build/$Id.Client"
+        if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+        & dotnet build $clients[0].FullName -c Release -nologo -v:minimal "-p:ClientSdkFeed=$feed" "-p:ModClientOutput=$output/"
+        if ($LASTEXITCODE -ne 0) { throw "The build of $Id's client half failed." }
+        Copy-Item -LiteralPath (Join-Path $output $assembly) -Destination $stage
+    }
+    # Only a named folder: the default, client, is the Client project's own folder on Windows.
+    if ($manifest.nativeClient.payloadDir) {
+        Copy-Item -LiteralPath (Join-Path $folder $manifest.nativeClient.payloadDir) -Destination $stage -Recurse
+    } elseif ($manifest.nativeClient.overlays -or $manifest.nativeClient.datPatches) { throw "mods/$Id brings client files: name their folder in nativeClient.payloadDir." }
 }
 
 # The zip, written entry by entry so its paths use '/' on every system.

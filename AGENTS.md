@@ -64,6 +64,9 @@ mods/<id>/
   that uses only `GameServer.Modding` keeps working while LocalExile changes; one that uses the server is fixed here
   when what it uses changes. Its `.dll` reaches players through
   the mod's releases: never commit a `.dll`, `bin/`, `obj/` or any other binary but `icon.png`.
+- A mod with a **client half** for LECE (`nativeClient` in its `mod.json`) keeps it in `Client/` with one project, which builds
+  nothing unless the client SDK is given (Waypoint builds every project of a source install), and its client files in the
+  folder `payloadDir` names. `tools/build-release.ps1` puts both in the release zip.
 - A mod lists in its README the chat commands it adds; a command name is not taken by another mod here.
 - Add the mod to the table in [README.md](README.md) in the same pull request.
 - **Run `tools/build-index.ps1` and commit `mods.json`** with every change to a mod: it is the index Waypoint's Browse

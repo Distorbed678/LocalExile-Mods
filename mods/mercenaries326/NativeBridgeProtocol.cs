@@ -60,8 +60,9 @@ internal sealed class NativeBridgeProtocol
 
     public void Clear() => _clients.Clear();
 
-    /// <summary>Handles incoming <c>C→S 0x02CA</c> packets for ruleset <c>0xA0</c>. Returns <c>true</c> only
-    /// when consumed exclusively by this mod (no external NativeMods <c>GatewayBridgeBus</c> active).</summary>
+    /// <summary>Observes incoming <c>C→S 0x02CA</c> packets for ruleset <c>0xA0</c> and answers the ClientHandshake.
+    /// Always returns <c>false</c>, so other client mods, the bus and <c>Client.OnRuleset</c> see the packet too
+    /// (the client accepts a repeated ServerHandshake).</summary>
     public async Task<bool> TryHandleRulesetActionAsync(Player player, byte[] message, Func<StateSync> currentState)
     {
         byte row;
@@ -82,8 +83,7 @@ internal sealed class NativeBridgeProtocol
         status.HasNativeHost = true;
         status.HasMercenaries326Plugin = hasPlugin;
 
-        bool externalBus = HasExternalGatewayBus();
-        if (!externalBus)
+        if (!HasExternalGatewayBus())
         {
             var handshake = new ServerHandshakePayload(
                 ServerVersion: "LocalExile-3.29.3d",
@@ -99,9 +99,7 @@ internal sealed class NativeBridgeProtocol
         }
 
         await SendStateAsync(player, currentState()).ConfigureAwait(false);
-
-        // If another NativeMods server mod owns GatewayBridgeBus, return false so the bus also receives ClientHandshake.
-        return !externalBus;
+        return false;
     }
 
     public Task SendStateAsync(Player player, StateSync state)
@@ -143,7 +141,8 @@ internal sealed class NativeBridgeProtocol
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("installedMods", out var mods) || mods.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("installedMods", out var mods) || mods.ValueKind != JsonValueKind.Array)
                 return false;
             foreach (var entry in mods.EnumerateArray())
             {
@@ -154,7 +153,7 @@ internal sealed class NativeBridgeProtocol
                     return true;
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) // the latter: an id that is not valid UTF-16
         {
         }
         return false;
@@ -221,7 +220,7 @@ internal sealed class NativeBridgeProtocol
 
         uint payloadLen = BinaryPrimitives.ReadUInt32BigEndian(frame.Slice(offset, 4));
         offset += 4;
-        if (payloadLen > int.MaxValue || offset + (int)payloadLen + 8 > frame.Length) return false;
+        if (payloadLen > frame.Length - offset - 8) return false;
         payloadJson = Encoding.UTF8.GetString(frame.Slice(offset, (int)payloadLen));
         return true;
     }

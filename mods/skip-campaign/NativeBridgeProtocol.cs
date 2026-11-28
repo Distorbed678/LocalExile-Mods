@@ -64,8 +64,8 @@ internal sealed class NativeBridgeProtocol
         _pendingNotices.Clear();
     }
 
-    /// <summary>Handles incoming <c>C→S 0x02CA</c> packets for ruleset <c>0xA0</c>. Returns <c>true</c> only
-    /// when consumed exclusively by this mod (no external NativeMods <c>GatewayBridgeBus</c> active).</summary>
+    /// <summary>Observes incoming <c>C→S 0x02CA</c> packets for ruleset <c>0xA0</c>. Always returns <c>false</c>: every
+    /// NativeMods server mod needs the same <c>ClientHandshake</c>, and the first <c>true</c> stops the dispatch.</summary>
     public async Task<bool> TryHandleRulesetActionAsync(Player player, byte[] message)
     {
         byte row;
@@ -86,8 +86,7 @@ internal sealed class NativeBridgeProtocol
         status.HasNativeHost = true;
         status.HasSkipCampaignPlugin = hasPlugin;
 
-        bool externalBus = HasExternalGatewayBus();
-        if (!externalBus)
+        if (!HasExternalGatewayBus())
         {
             string handshakeJson = SerializeServerHandshakeJson();
             await SendEnvelopeAsync(player, SystemChannel, ServerHandshakeType, handshakeJson,
@@ -100,8 +99,7 @@ internal sealed class NativeBridgeProtocol
             await SendAppliedNoticeAsync(player, queued).ConfigureAwait(false);
         }
 
-        // If another NativeMods server mod owns GatewayBridgeBus, return false so the bus also receives ClientHandshake.
-        return !externalBus;
+        return false;
     }
 
     public Task SendAppliedNoticeAsync(Player player, SkipCampaignAppliedNotice notice)
@@ -143,7 +141,9 @@ internal sealed class NativeBridgeProtocol
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("installedMods", out var mods) || mods.ValueKind != JsonValueKind.Array)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("installedMods", out var mods)
+                || mods.ValueKind != JsonValueKind.Array)
                 return false;
             foreach (var entry in mods.EnumerateArray())
             {
@@ -264,7 +264,8 @@ internal sealed class NativeBridgeProtocol
 
         uint payloadLen = BinaryPrimitives.ReadUInt32BigEndian(frame.Slice(offset, 4));
         offset += 4;
-        if (payloadLen > int.MaxValue || offset + (int)payloadLen + 8 > frame.Length) return false;
+        // Compared as long: offset + payloadLen + 8 overflows an int for a huge length.
+        if (offset + (long)payloadLen + 8 > frame.Length) return false;
         payloadJson = Encoding.UTF8.GetString(frame.Slice(offset, (int)payloadLen));
         return true;
     }

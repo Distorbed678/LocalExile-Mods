@@ -8,7 +8,8 @@ namespace GameServer.Modules.PlayerBots;
 // How a bot plays: the game's own rules, run for a player the server drives.
 public static partial class BotPlay
 {
-    public static async Task InitializeControlledPlayer(Player player, Player leader, (int X, int Y)? spawnAt = null)
+    // stop ends the wait on the area's frame: a /mod_reload in chat stops the director from that frame.
+    public static async Task InitializeControlledPlayer(Player player, Player leader, CancellationToken stop, (int X, int Y)? spawnAt = null)
     {
         RegisterVitalsAdmission(player);
         PrepareCharacterForArea(player, player.Pools.Level);
@@ -24,7 +25,7 @@ public static partial class BotPlay
         Program.InGame[player] = 0;
         global::HotReload.Register(player);
         Task Join() => JoinArea(player);
-        if (player.Frames.Running) await player.Frames.Run(Join);
+        if (player.Frames.Running) await player.Frames.Run(Join).WaitAsync(stop);
         else await Join();
     }
 
@@ -42,7 +43,7 @@ public static partial class BotPlay
     }
 
     /// <summary>Orders a server-driven player (town visitor or departing bot) to walk to a cell and replicates the walk.</summary>
-    public static async Task<bool> OrderWalk(Player player, (int X, int Y) at)
+    public static async Task<bool> OrderWalk(Player player, (int X, int Y) at, CancellationToken stop)
     {
         if (player.Closed || player.LeavingArea || !player.Connection.PlayerSent) return false;
         bool moved = false;
@@ -52,7 +53,7 @@ public static partial class BotPlay
             EnsurePlayerUpdates(player);
             moved = MoveControlledFollower(player, at, AreaTime(player));
         }
-        if (player.Frames.Running) await player.Frames.Run(Run);
+        if (player.Frames.Running) await player.Frames.Run(Run).WaitAsync(stop);
         else Run();
         return moved;
     }

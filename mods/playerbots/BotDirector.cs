@@ -333,6 +333,7 @@ sealed partial class BotDirector
                             await StepTownBody(bot, observers);
                         else StopBody(bot);
                     }
+                    catch (OperationCanceledException) when (_stop.IsCancellationRequested) { StopBody(bot); }
                     catch (Exception error) { StopBody(bot); _log.Error(bot.Account, bot.Name, error); }
                 if (now >= nextStatus)
                 {
@@ -820,7 +821,7 @@ sealed partial class BotDirector
             var player = BotPlay.Open(record, bot.Account, host);
             bot.Body = player;
             bot.WalkOrderedTo = null;
-            await BotPlay.InitializeControlledPlayer(player, host, spawnAt);
+            await BotPlay.InitializeControlledPlayer(player, host, _stop.Token, spawnAt);
             if (_stop.IsCancellationRequested || bot.Phase is BotPhase.Questing or BotPhase.Arriving)
             { StopBody(bot); return; }
             bot.PeerId = player.Id;
@@ -837,7 +838,7 @@ sealed partial class BotDirector
                 needOrder = bot.WalkOrderedTo != goal;
                 if (needOrder) { bot.WalkOrderedTo = goal; bot.WalkStartedAt = DateTime.UtcNow; }
             }
-            if (needOrder) await BotPlay.OrderWalk(current, goal);
+            if (needOrder) await BotPlay.OrderWalk(current, goal, _stop.Token);
         }
     }
 
@@ -856,7 +857,7 @@ sealed partial class BotDirector
             needOrder = bot.WalkOrderedTo != exit;
             if (needOrder) { bot.WalkOrderedTo = exit; bot.WalkStartedAt = DateTime.UtcNow; }
         }
-        if (needOrder) await BotPlay.OrderWalk(body, exit);
+        if (needOrder) await BotPlay.OrderWalk(body, exit, _stop.Token);
         double areaNow = body.Frames.Now(body);
         var pos = body.Walk.Position(areaNow);
         lock (_bots)
@@ -887,7 +888,7 @@ sealed partial class BotDirector
             player.PartySize = PartyRoster.Size(bot.Party);
             bot.Body = player;
             bot.ControlEpoch = Guid.NewGuid();
-            await BotPlay.InitializeControlledPlayer(player, leader);
+            await BotPlay.InitializeControlledPlayer(player, leader, _stop.Token);
             if (_stop.IsCancellationRequested || bot.Phase != BotPhase.Following || !ReferenceEquals(bot.Leader, leader))
             { StopBody(bot); return; }
             bot.PeerId = player.Id;

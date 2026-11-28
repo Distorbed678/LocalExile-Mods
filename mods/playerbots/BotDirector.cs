@@ -735,6 +735,8 @@ sealed partial class BotDirector
         {
             if (!player.HasClient || player.Closed || player.LeavingArea || !player.Connection.PlayerSent || player.Instance is null) continue;
             if (!player.Layout.Id.Contains("_town", StringComparison.Ordinal)) continue;
+            // A league that does not list the mod has no bots: its players could not invite them.
+            if (!Program.ModulesFor(player).Contains("playerbots")) continue;
             (towns.TryGetValue(player.Layout.Id, out var list) ? list : towns[player.Layout.Id] = []).Add(player);
         }
         return towns;

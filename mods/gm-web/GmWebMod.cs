@@ -34,6 +34,7 @@ public sealed class GmWebMod : IMod, IDisposable
     TcpListener? _listener;
     string? _folder;
 
+    readonly Lock _fuseLock = new();
     DateTime _fuseAt = DateTime.MinValue;
     string _fuseStamp = "";
     long _fuseBytes;
@@ -159,16 +160,16 @@ public sealed class GmWebMod : IMod, IDisposable
 
         // The fuse: one snapshot per window, before anything is run. A snapshot that fails does not stop the command
         // -- it is reported instead, so a broken backup cannot lock the panel.
-        string fuse = "off";
+        string fuse = "off", fuseError = "";
         if (choices.Fuse)
         {
-            if (choices.FuseMinutes <= 0 || DateTime.UtcNow - _fuseAt > TimeSpan.FromMinutes(choices.FuseMinutes))
+            var taken = Snapshot(reuse: true);
+            fuse = taken is null ? "reused" : taken.Ok ? "fresh" : "failed";
+            if (taken is { Ok: false })
             {
-                var taken = Backup.Take(choices.Keep);
-                if (taken.Ok) { _fuseAt = DateTime.UtcNow; _fuseStamp = taken.Stamp; _fuseBytes = taken.Bytes; fuse = "fresh"; }
-                else { fuse = "failed"; mod.Log("fuse: snapshot failed: " + taken.Error); }
+                fuseError = taken.Error;
+                mod.Log("fuse: snapshot failed: " + fuseError);
             }
-            else fuse = "reused";
         }
 
         // The typed-chat path rebuilds the connection's table for every command (a mod reload empties it,
@@ -182,18 +183,28 @@ public sealed class GmWebMod : IMod, IDisposable
         });
 
         await Write(stream, 200, "application/json; charset=utf-8",
-            Json(new { ok = true, ran = command, fuse, stamp = _fuseStamp, game = GameName() }));
+            Json(new { ok = true, ran = command, fuse, fuseError, stamp = _fuseStamp, game = GameName() }));
     }
 
     // ---- the fuse ------------------------------------------------------------------------------------------------
 
+    /// <summary>Takes a snapshot, one at a time (requests overlap). Null when <paramref name="reuse"/> and the last one's
+    /// window is still open.</summary>
+    Backup.Result? Snapshot(bool reuse)
+    {
+        lock (_fuseLock)
+        {
+            if (reuse && choices.FuseMinutes > 0 && DateTime.UtcNow - _fuseAt <= TimeSpan.FromMinutes(choices.FuseMinutes)) return null;
+            var taken = Backup.Take(choices.Keep);
+            if (taken.Ok) { _fuseAt = DateTime.UtcNow; _fuseStamp = taken.Stamp; _fuseBytes = taken.Bytes; }
+            return taken;
+        }
+    }
+
     byte[] FuseNow()
     {
-        var taken = Backup.Take(choices.Keep);
+        var taken = Snapshot(reuse: false)!;
         if (!taken.Ok) return Json(new { ok = false, error = taken.Error });
-        _fuseAt = DateTime.UtcNow;
-        _fuseStamp = taken.Stamp;
-        _fuseBytes = taken.Bytes;
         return Json(new
         {
             ok = true,

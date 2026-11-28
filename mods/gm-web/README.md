@@ -26,18 +26,21 @@ a picked command is seen in game. With nobody in game `/run` answers 503.
 A command that goes wrong — a `/roll` on the wrong item, a `/set_level` on the wrong character — is only undoable if
 the saves from before it still exist. So the first command of a window snapshots them first:
 
-- `data/characters.db` and `data/auth.db` are copied into `data/gm-backups/<yyyyMMdd-HHmmss>/` through SQLite's own
-  online backup API, so the copy is consistent while the server keeps writing (about 1.8 MB, a fraction of a second).
-  A `manifest.json` beside them records the stamp and the source paths.
+- `data/characters.db` and `data/auth.db` are copied into `data/gm-backups/<yyyyMMdd-HHmmss-fffZ>/` (UTC) through
+  SQLite's own online backup API, so the copy is consistent while the server keeps writing. The server writes the
+  progress it holds in memory first, so the copy is of now and not of when the players entered their area. It is as
+  large as the databases. A `manifest.json` beside them records the stamp, when it was taken and the files it holds.
 - One snapshot serves every command for `fuseMinutes` (10 by default), so a run of twenty commands writes one folder
   rather than twenty. The header shows which snapshot is in force and how long is left; clicking it takes one now.
-- `keep` older snapshots are kept (12 by default), the rest are removed. Nothing else is ever deleted.
+- `keep` older snapshots are kept (12 by default), the rest are removed. Nothing else is ever deleted: a
+  snapshot's folder renamed to something else is yours to keep.
 - A snapshot that fails does not stop the command: the failure is logged and the command runs, so a full disk cannot
   lock the panel. `fuse` off in the settings turns the whole thing off; `POST /fuse` snapshots on demand either way.
 
-To go back to a snapshot, stop the server (the files are in use while it runs), copy `characters.db` and `auth.db` out
-of `data/gm-backups/<stamp>/` back into `data/`, and delete the stale `characters.db-wal` / `characters.db-shm` beside
-them. Snapshots are of the saves only — the client's own files are not touched.
+To go back to a snapshot, stop every server (the Gateway and Auth both hold the files), delete `characters.db-wal`,
+`characters.db-shm`, `auth.db-wal` and `auth.db-shm` from `data/` where they exist, then copy `characters.db` and
+`auth.db` out of `data/gm-backups/<stamp>/` back into `data/`. Do not skip the delete: SQLite would replay an old `-wal`
+into the restored database and corrupt it. Snapshots are of the saves only — the client's own files are not touched.
 
 ## Endpoints
 
@@ -49,11 +52,11 @@ them. Snapshots are of the saves only — the client's own files are not touched
 | `GET /tp` | the current area's teleport targets |
 | `GET /ping` | `{ok, version, port, mod, game, fuse:{on, strict, stamp, age, window, bytes, where}}` — `age` and `window` in seconds |
 | `POST /fuse` | takes a snapshot now: `{ok, stamp, bytes, seconds, where}` |
-| `POST /run` | runs the body as a slash command: `{ok, ran, fuse, stamp, game}`, `fuse` one of `off`, `fresh`, `reused`, `failed` |
+| `POST /run` | runs the body as a slash command: `{ok, ran, fuse, fuseError, stamp, game}`, `fuse` one of `off`, `fresh`, `reused`, `failed` |
 
 ## Settings
 
-`settings.json`, editable from Waypoint's Mods page or by hand in `data/modules/gm-web.json`:
+`settings.json`, editable from Waypoint's Mods page or by hand in `data/mods/gm-web.json`:
 
 | Setting | Default | What it does |
 |---|---|---|

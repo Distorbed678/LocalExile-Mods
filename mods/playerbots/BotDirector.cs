@@ -86,6 +86,7 @@ sealed partial class BotDirector
     internal readonly List<Bot> _bots = [];
     readonly CancellationTokenSource _stop = new();
     int _stopped;
+    bool _resumed;
     Task? _running;
     BotMcpServer? _mcp;
     static int _nextPeer = 0x38000000;
@@ -139,6 +140,7 @@ sealed partial class BotDirector
         foreach (string town in _route.Select(q => q.Town).Distinct(StringComparer.Ordinal))
             RollTownTarget(town);
         Resume();
+        _resumed = true;
         foreach (var bot in _bots.Where(b => b.Leader is not null))
         {
             if (PartyRoster.TryAddCompanion(bot.Leader!, Companion(bot, bot.Leader!.Layout.Hash), out uint party, restore: bot.Party)) bot.Party = party;
@@ -284,7 +286,8 @@ sealed partial class BotDirector
         _stop.Cancel();
         _running?.GetAwaiter().GetResult();
         lock (_bots) foreach (var bot in _bots) { bot.Control = null; StopBody(bot); }
-        try { SaveState(); } catch (IOException) { }
+        // A state file that could not be read is left as it is.
+        if (_resumed) try { SaveState(); } catch (IOException) { }
         uint[] parties;
         lock (_bots)
         {

@@ -73,6 +73,23 @@ public class BotResumeLimitTests
     }
 
     [Fact]
+    public void A_state_file_that_cannot_be_read_is_not_overwritten()
+    {
+        string dir = Directory.CreateTempSubdirectory("bot-corrupt-").FullName;
+        string db = Path.Combine(dir, "test.db"), state = Path.Combine(dir, "bots.json"), cut = "[{\"AccountId\":";
+        Saves.Open(db);
+        try
+        {
+            File.WriteAllText(state, cut);
+            var director = new BotDirector(new(MaxBots: 1), [], new BotLog(dir), _ => { }, state);
+            Assert.Throws<JsonException>(director.Start);
+            director.Stop();
+            Assert.Equal(cut, File.ReadAllText(state));
+        }
+        finally { TestEnvironment.ReleaseSaves(db); Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Persistent_mode_recovers_missing_state_from_sqlite_and_retains_endgame_characters()
     {
         string dir = Directory.CreateTempSubdirectory("bot-persistent-").FullName;

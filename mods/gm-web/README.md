@@ -48,7 +48,7 @@ into the restored database and corrupt it. Snapshots are of the saves only — t
 |---|---|
 | `GET /` or `/index.html` | the page (`gm.html`) |
 | `GET /online` | the name of the character in game, or empty |
-| `GET /names` | the search tables: `{area, mob, item, gem, jewel}`, five columns a row |
+| `GET /names` | the search tables: `{area, mob, item, gem, jewel}`, rows of `[cn, hans, en, id, command]`, a gem's also with its highest level |
 | `GET /tp` | the current area's teleport targets |
 | `GET /ping` | `{ok, version, port, mod, game, fuse:{on, strict, stamp, age, window, bytes, where}}` — `age` and `window` in seconds |
 | `POST /fuse` | takes a snapshot now: `{ok, stamp, bytes, seconds, where}` |

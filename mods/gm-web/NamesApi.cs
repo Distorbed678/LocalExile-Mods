@@ -11,7 +11,7 @@ namespace LocalExile.Mods.GmWeb;
 /// variant names included), and every jewel the jewel commands make (the unique, radius, timeless and cluster
 /// catalogs). Nothing is read from the client.
 ///
-/// Every row is five columns: [cn, hans, en, id, command]. The id is what the row's command takes, and the command is
+/// Every row is [cn, hans, en, id, command] (a gem's has one more). The id is what the row's command takes, and the command is
 /// the slash command that makes the thing — so a row carries what a button needs without the page knowing the catalog
 /// it came from. The gem and jewel rows land in a search of their own, which is why their command is spelled out.
 /// </summary>
@@ -96,15 +96,20 @@ static class NamesApi
 
     /// <summary>Every gem /gem takes, its alternate versions included (a name the gem catalog resolves, so a name the
     /// command resolves), sorted by name. The command is the bare "/gem &lt;name&gt;": the level and the quality are
-    /// the page's own two boxes, not part of the row.</summary>
+    /// the page's own two boxes, not part of the row. A sixth column holds the gem's highest level, the most /gem takes.</summary>
     static JsonArray GemTable()
     {
         var seen = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
-        foreach (string name in Items.GemNames())
+        foreach (var type in Items.All)
         {
-            // A gem row with no letter in its name is a placeholder ("..."), not something /gem resolves.
-            if (string.IsNullOrWhiteSpace(name) || !name.Any(char.IsLetter) || seen.ContainsKey(name)) continue;
-            seen[name] = Row(name, name, "/gem " + name);
+            if (Items.Gem(type) is not { } gem) continue;
+            foreach (string name in gem.Variants.Where(v => v.Creatable).Select(v => v.Name))
+            {
+                // A gem row with no letter in its name is a placeholder ("..."), not something /gem resolves.
+                if (string.IsNullOrWhiteSpace(name) || !name.Any(char.IsLetter) || seen.ContainsKey(name)) continue;
+                seen[name] = Row(name, name, "/gem " + name);
+                seen[name].Add(gem.MaxLevel);
+            }
         }
         return [.. seen.Values.OrderBy(r => Str(r[0]), StringComparer.Ordinal).Cast<JsonNode>()];
     }
@@ -115,16 +120,16 @@ static class NamesApi
     static JsonArray JewelTable()
     {
         var seen = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
-        void Add(string? name, string command)
+        void Add(string? name, string command, string? argument = null)
         {
             if (string.IsNullOrWhiteSpace(name) || seen.ContainsKey(name)) return;
-            seen[name] = Row(name, name, command + " " + name);
+            seen[name] = Row(name, name, command + " " + (argument ?? name));
         }
 
         foreach (string name in UniqueJewelCatalogue.Names) Add(name, "/unique_jewel");
         foreach (string name in RadiusJewelCatalogue.Names) Add(name, "/radius_jewel");
         foreach (string name in TimelessJewelCatalog.Names) Add(name, "/timeless");
-        foreach (string size in new[] { "small", "medium", "large" }) Add(size + " cluster jewel", "/cluster_jewel");
+        foreach (string size in new[] { "small", "medium", "large" }) Add(size + " cluster jewel", "/cluster_jewel", size);
         return [.. seen.Values.OrderBy(r => Str(r[0]), StringComparer.Ordinal).Cast<JsonNode>()];
     }
 }

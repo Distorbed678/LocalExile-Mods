@@ -153,8 +153,8 @@ function rowBtns(ty,e){
     snd(`data-cmd="${esc('/goto '+e[3])}" title="/goto"`);
   if(ty==='npc')return `<button data-cmd="${esc('/tp '+e[2])}">/tp</button>`;
   if(ty==='chest')return `<button data-cmd="${esc('/tp '+e[3])}">/tp</button>`;
-  if(ty==='gem')return `<input class="rqty" data-gemlvl type="number" value="20" min="1" max="40" title="${esc(t('gemLvl'))}">`+
-    `<input class="rqty" data-gemqual type="number" value="0" min="0" max="23" title="${esc(t('gemQual'))}">`+
+  if(ty==='gem')return `<input class="rqty" data-gemlvl type="number" value="${e[5]}" min="1" max="${e[5]}" title="${esc(t('gemLvl'))}">`+
+    `<input class="rqty" data-gemqual type="number" value="0" min="0" max="20" title="${esc(t('gemQual'))}">`+
     `<button data-gem="${esc(e[3])}" title="${esc(e[4])}">/gem</button>`+snd(`data-gem="${esc(e[3])}" title="${esc(e[4])}"`);
   if(ty==='jewel')return `<button data-cmd="${esc(e[4])}" title="${esc(e[4])}">${esc(e[4].split(' ')[0])}</button>`+
     snd(`data-cmd="${esc(e[4])}" title="${esc(e[4])}"`);
@@ -193,8 +193,9 @@ LIST.onclick=e=>{
   if(b.dataset.give)full=(UP?'/item ':'/give ')+b.dataset.give+' '+n;
   else if(b.dataset.spectre)full='/spectres add '+b.dataset.spectre+(n>1?' '+Math.min(n,10):'');
   else if(b.dataset.gem){const row=b.closest('.row');
-    const lv=Math.max(1,Math.min(40,parseInt(row.querySelector('[data-gemlvl]').value,10)||20));
-    const qu=Math.max(0,Math.min(23,parseInt(row.querySelector('[data-gemqual]').value,10)||0));
+    const box=row.querySelector('[data-gemlvl]'),top=+box.max;
+    const lv=Math.max(1,Math.min(top,parseInt(box.value,10)||top));
+    const qu=Math.max(0,Math.min(20,parseInt(row.querySelector('[data-gemqual]').value,10)||0));
     full='/gem '+b.dataset.gem+' '+lv+' '+qu;}
   if(b.classList.contains('send')){runNow(full,b);return;}
   CMD.value=full;

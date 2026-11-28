@@ -64,15 +64,18 @@ where they were.
   of sight for `questMinutes`; the zone, kills, deaths and gear changes are logged.
 - **Town visits**: after a quest, a quick visit (out of its own portal by an NPC, hands the quest in, leaves by portal)
   or a stay (by the stash and the guild stash, a few things to do). In `auto` or `custom` mode, human-occupied towns are
-  filled to their configured count; in `organic` mode, towns fluctuate naturally from the bots' own quest and map cycles.
+  filled to their configured count (in `persistent` mode only while `maxBots` has room or bots of that act are on quests:
+  bots never change act, so once all of them reach endgame the other towns stay empty); in `organic` mode, towns fluctuate naturally from the bots' own quest and map cycles.
 - **The end**: in `cycling` mode (default), finishing all 82 quests deletes the character and its account so a new bot
   follows. In `persistent` mode, characters keep their accounts and move into endgame mapping from Karui Shores up to
   level 100, never get warped across acts, keep their main inventory/XP on upgrades, and are automatically recovered
   from SQLite if `bots.json` is missing.
 
 A restart resumes every bot where it was. A bot account carries a mark in place of its password hash (`PlayerBots:`,
-which no real hash holds); a marked account the state file does not know is deleted, and no other account ever is,
-whatever its name. Keep `data/mods/playerbots/bots.json` with your saves: without it, the next start deletes the bots.
+which no real hash holds); in `cycling` mode a marked account the state file does not know is deleted, and no other account
+ever is, whatever its name. Keep `data/mods/playerbots/bots.json` with your saves: without it, the next start in `cycling`
+mode deletes the bots. Going back from `persistent` to `cycling` moves each bot's level into its town's range. A `bots.json`
+that cannot be read is left as it is, and the mod does not start.
 
 ## Files
 

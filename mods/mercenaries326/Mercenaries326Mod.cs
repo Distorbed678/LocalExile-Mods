@@ -237,12 +237,24 @@ public sealed class Mercenaries326Mod : IMod, IDisposable
 
         var player = request.Player;
         string areaId = player.Layout.Id;
+        // A chance of 0 stands: boss arenas, map and Atlas stats that disable mercenaries, Ruthless, another mod's refusal.
+        // Only the campaign's own zeros are lifted: Acts 1-2, and a player more than 10 levels above the area.
+        if (request.Chance <= 0 && !IsCampaignZero(request)) return;
         if (!IsCombatZoneEligibleForAllZoneSpawn(player, areaId)) return;
 
         request.Allowed = true;
         request.Force = true;
         request.Chance = 100;
         request.Level = (byte)Math.Clamp(player.Pools.Level, 1, 100);
+    }
+
+    bool IsCampaignZero(EncounterSpawnRequest request)
+    {
+        var player = request.Player;
+        return !Game.MapDevices.IsMapArea(player.Layout.Hash)
+            && !Program.LeagueFor(player).HardMode
+            && _areas.TryGetValue(player.Layout.Id, out var meta)
+            && (meta.Act < 3 || player.Pools.Level > request.Level + 10);
     }
 
     bool IsCombatZoneEligibleForAllZoneSpawn(Player player, string areaId)
@@ -377,9 +389,9 @@ public sealed class Mercenaries326Mod : IMod, IDisposable
         var s = _settings;
         var native = _bridge.StatusOf(player);
         string clientMode = native is { HasMercenaries326Plugin: true }
-            ? "NativeMods plugin active (native Hire button + Unique Body Armour drag/Ctrl+click)"
+            ? "LECE plugin active (native Hire button + Unique Body Armour drag/Ctrl+click)"
             : native is { HasNativeHost: true }
-                ? "NativeMods host connected (mercenaries326.Client.dll not installed; use /merc326 hire & /merc326 equip)"
+                ? "LECE connected (mercenaries326.Client.dll not installed; use /merc326 hire & /merc326 equip)"
                 : "Vanilla client (use /merc326 hire [join|reserve] & /merc326 equip [1-3])";
 
         string text = string.Join('\n',
@@ -414,8 +426,8 @@ public sealed class Mercenaries326Mod : IMod, IDisposable
             return;
         }
         await player.Commands!.Reply(join
-            ? "Hire duel requested (join party). Defeat the mercenary to hire them (requires wager gold and an open permanent slot)."
-            : "Hire duel requested (send to reserve). Defeat the mercenary to hire them (requires wager gold and an open permanent slot).");
+            ? "Asked for a hire duel (join party). If none starts, you need a free permanent slot and the wager gold, and the area must be yours."
+            : "Asked for a hire duel (send to reserve). If none starts, you need a free permanent slot and the wager gold, and the area must be yours.");
     }
 
     async Task HandleEquipUniqueBodyArmourFallback(Player player, string[] args)

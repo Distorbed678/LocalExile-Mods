@@ -1,5 +1,7 @@
 using System.Globalization;
+using GameServer.Core;
 using GameServer.Core.Protocol.Instance;
+using GameServer.Core.World;
 using GameServer.Modding;
 
 namespace LocalExile.Mods.SkipCampaign;
@@ -7,7 +9,7 @@ namespace LocalExile.Mods.SkipCampaign;
 /// <summary>
 /// LocalExile Gateway <see cref="IMod"/> entry point for <c>skip-campaign</c>:
 /// <list type="bullet">
-/// <item>Subscribes to <see cref="GameEvents.CharacterCreated"/> so characters created with the NativeMods
+/// <item>Subscribes to <see cref="GameEvents.CharacterCreated"/> so characters created with the LECE (formerly NativeMods)
 /// <c>Skip Campaign</c> option (<c>|nm:skip_campaign=1</c>) spawn directly in Karui Shores at endgame level
 /// with <c>SuppressStartKit = true</c> and zero Twilight Strand flash.</item>
 /// <item>Applies one-time idempotent campaign progression on first <see cref="GameEvents.PlayerEntered"/>
@@ -90,6 +92,12 @@ public sealed class SkipCampaignMod : IMod, IDisposable
     {
         if (_handler is not { } handler) return;
 
+        if (player.Character.Id is { } id && handler.TakeDenial(id) is { } denial)
+        {
+            await Client.For(player).SendChat($"[Skip Campaign] Not applied: {denial}").ConfigureAwait(false);
+            return;
+        }
+
         var adapter = new LocalExilePlayerWorldAdapter(player, Program.WorldOf(player));
         SkipCampaignFirstEnterResult result = await handler.OnFirstEnterAsync(adapter).ConfigureAwait(false);
         if (!result.Applied || result.Notice is not { } notice) return;
@@ -147,15 +155,20 @@ public sealed class SkipCampaignMod : IMod, IDisposable
                 await Client.For(player).SendChat(FormatChatSummary(notice)).ConfigureAwait(false);
             }
 
+            if (result.TravelFailure is { } travelFailure)
+            {
+                await Client.For(player).SendChat($"[Skip Campaign] {travelFailure}").ConfigureAwait(false);
+            }
+
             return;
         }
 
         SkipCampaignSettings cfg = handler.Settings;
         var status = _bridge.StatusOf(player);
         string clientState = status is { HasSkipCampaignPlugin: true }
-            ? "NativeMods plugin connected"
+            ? "LECE (formerly NativeMods) plugin connected"
             : status is { HasNativeHost: true }
-                ? "NativeMods host connected (skip-campaign client plugin not loaded)"
+                ? "LECE (formerly NativeMods) host connected (skip-campaign client plugin not loaded)"
                 : "vanilla client (use /skipcampaign apply)";
         var world = new LocalExilePlayerWorldAdapter(player, Program.WorldOf(player));
         string charState = SkipCampaignHandler.IsPersistedFinalized(world) ? "applied" : "not applied";
@@ -182,9 +195,7 @@ public sealed class SkipCampaignMod : IMod, IDisposable
             {
                 Enabled = raw.Enabled,
                 RequireLeagueCompletion = raw.RequireLeagueCompletion,
-                StartingAreaId = string.IsNullOrWhiteSpace(raw.StartingAreaId)
-                    ? SkipCampaignProtocol.DefaultStartingAreaId
-                    : raw.StartingAreaId.Trim(),
+                StartingAreaId = KnownTown(mod, raw.StartingAreaId),
                 StartingLevel = Math.Clamp(raw.StartingLevel, 1, 100),
                 GrantCampaignPassiveBooks = raw.GrantCampaignPassiveBooks,
                 GrantAscendancyTrials = raw.GrantAscendancyTrials,
@@ -197,6 +208,18 @@ public sealed class SkipCampaignMod : IMod, IDisposable
             mod.Log($"Using default settings ({ex.Message}).");
             return SkipCampaignSettings.Default;
         }
+    }
+
+    // Auth ignores a starting area that is not one of its towns, by the Id's exact case.
+    static string KnownTown(IModContext mod, string? areaId)
+    {
+        if (string.IsNullOrWhiteSpace(areaId)) return SkipCampaignProtocol.DefaultStartingAreaId;
+        string trimmed = areaId.Trim();
+        var town = WorldAreaTowns.Load(ClientTables.TableOrNull("WorldAreas"))
+            .FirstOrDefault(t => string.Equals(t.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (town.Id is { } id) return id;
+        mod.Log($"startingAreaId '{trimmed}' is not a known town; using {SkipCampaignProtocol.DefaultStartingAreaId}.");
+        return SkipCampaignProtocol.DefaultStartingAreaId;
     }
 
     static string FormatChatSummary(SkipCampaignAppliedNotice notice)

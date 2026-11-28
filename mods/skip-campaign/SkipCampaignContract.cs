@@ -76,7 +76,6 @@ public static class SkipCampaignProtocol
         "a5q6-CompletedBoss",
         "SinOnKitavaDefeat",
         "EndGameAvailable",
-        "a10q3-UsedRewardBook",
         "CanChangePantheon",
         "a6q1-KilledBoss",
         "a7q1-KilledBoss",
@@ -145,6 +144,27 @@ public static class SkipCampaignProtocol
         "merciless",
     ];
 
+    /// <summary>
+    /// The Trials of Ascendancy the Normal, Cruel and Merciless Labyrinths require (<c>LabyrinthTrials.dat</c> quest flags;
+    /// LocalExile's <c>LabyrinthTrials.Trials</c> of tiers 1 to 3), set when
+    /// <see cref="SkipCampaignSettings.GrantAscendancyTrials"/> is enabled.
+    /// </summary>
+    public static IReadOnlyList<string> DefaultLabyrinthTrialQuestFlags { get; } =
+    [
+        "NormalLabyrinthCompletedPrison",
+        "NormalLabyrinthCompletedSins",
+        "NormalLabyrinthCompletedCrypt",
+        "NormalLabyrinthCompletedCrematorium",
+        "NormalLabyrinthCompletedHedgeMaze",
+        "NormalLabyrinthCompletedCatacombs",
+        "CruelLabyrinthCompletedPrison",
+        "CruelLabyrinthCompletedSins",
+        "CruelLabyrinthCompletedCrypt",
+        "MercilessLabyrinthCompletedBathHouse",
+        "MercilessLabyrinthCompletedTunnel",
+        "MercilessLabyrinthCompletedOssuary",
+    ];
+
     /// <summary>Returns <c>true</c> when <paramref name="options"/> enables <see cref="OptionKey"/>.</summary>
     public static bool IsOptInEnabled(IReadOnlyDictionary<string, string>? options)
     {
@@ -189,7 +209,7 @@ public sealed record SkipCampaignSettings
     /// <summary>Whether to grant Acts 1–10 campaign Book of Skill quest flags (+23 passive points; default <c>true</c>).</summary>
     public bool GrantCampaignPassiveBooks { get; init; } = true;
 
-    /// <summary>Whether to award Normal/Cruel/Merciless Labyrinth ascendancy trials on first arrival (default <c>true</c>).</summary>
+    /// <summary>Whether to award the Normal/Cruel/Merciless Labyrinth ascendancy points and trials on first arrival (default <c>true</c>).</summary>
     public bool GrantAscendancyTrials { get; init; } = true;
 
     /// <summary>Starting gold credited to the player's league stash on first arrival (default <c>50000</c>).</summary>
@@ -212,6 +232,9 @@ public sealed record SkipCampaignSettings
 
     /// <summary>Labyrinth ascendancy award keys granted when <see cref="GrantAscendancyTrials"/> is <c>true</c>.</summary>
     public IReadOnlyList<string> AscendancyAwardKeys { get; init; } = SkipCampaignProtocol.DefaultAscendancyAwardKeys;
+
+    /// <summary>Trials of Ascendancy quest flags applied when <see cref="GrantAscendancyTrials"/> is <c>true</c>.</summary>
+    public IReadOnlyList<string> LabyrinthTrialQuestFlags { get; init; } = SkipCampaignProtocol.DefaultLabyrinthTrialQuestFlags;
 
     /// <summary>Default out-of-the-box configuration.</summary>
     public static SkipCampaignSettings Default { get; } = new();

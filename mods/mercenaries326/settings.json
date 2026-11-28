@@ -6,14 +6,14 @@
       "default": true,
       "applies": "now",
       "label": "Allow unique body armour",
-      "description": "Allow permanent mercenaries to equip Unique Body Armours (3.26 parity; native drag and Ctrl+click require the optional NativeMods client plugin, or use /merc326 equip on vanilla clients)."
+      "description": "Allow permanent mercenaries to equip Unique Body Armours (3.26 parity; native drag and Ctrl+click require the optional LECE (formerly NativeMods) client plugin, or use /merc326 equip on vanilla clients)."
     },
     "spawnInAllZones": {
       "type": "bool",
       "default": false,
       "applies": "nextArea",
       "label": "Spawn in every combat zone",
-      "description": "Spawn a mercenary encounter in every campaign combat zone and map once the character has reached The Mud Flats, scaled to player level."
+      "description": "Spawn a mercenary encounter in every campaign combat zone, and in every map that can have one, once the character has reached The Mud Flats, scaled to player level."
     },
     "enableNobleBloodDamagePenalty": {
       "type": "bool",

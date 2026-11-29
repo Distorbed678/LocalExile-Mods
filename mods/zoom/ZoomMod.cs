@@ -132,17 +132,6 @@ public sealed class ZoomMod : IMod
         // LimitedLifespan reads nothing; the monster writer does not know it.
         string[] components = [.. variety.ComponentsOrBase.Where(c => c != "LimitedLifespan")];
         byte[] blob = new MonsterObject(x, y, 0, components, variety.AnimatedObject, StateMachine: states, TransitionState: 1, Team: 0).Blob();
-        // A dead monster's Actor reads two more bytes (0, 0) after its empty path, u16 and u8. Behind them come the rest of
-        // Actor (10 bytes), Transitionable (1), StateMachine, MinimapIcon (1) and the task count (1).
-        var stateBytes = new BlobWriter();
-        states.Write(stateBytes);
-        int at = blob.Length - (10 + 1 + stateBytes.ToArray().Length + 1 + 1);
-        if (at < 7 || blob.AsSpan(at - 7, 7).ContainsAnyExcept((byte)0))
-        {
-            Refuse("the monster's data is not laid out as this version expects");
-            return;
-        }
-        blob = [.. blob[..at], 0, 0, .. blob[at..]];
 
         var modPlayer = Program.PlayerOf(player);
         if (point == 0 && !player.Area.MonsterTypes.Contains((variety.Row, carrierLevel)))

@@ -3,9 +3,10 @@
   "name": "GM Commands",
   "description": "The development and testing chat commands: teleport, items, monsters, experience, quest flags, test hits and protocol probes.",
   "author": "LocalExile",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "compatibleClientVersions": [
-    "0.6.1-beta"
+    "0.6.1-beta",
+    "0.7.0-beta"
   ],
   "kind": "feature",
   "depends": [

@@ -137,7 +137,7 @@ public static class IdolRules
             ExplicitMods = mods.ExplicitMods, Implicit = mods.Implicit,
             Fragments = flat ? mods.Fragments : Added(mods.Fragments, idols),
             FragmentCount = mods.FragmentCount, ScarabCount = mods.ScarabCount, ScarabKinds = mods.ScarabKinds,
-            MapRarity = mods.MapRarity, Corrupted = mods.Corrupted,
+            MapRarity = mods.MapRarity, Corrupted = mods.Corrupted, ContentFlags = mods.ContentFlags,
         };
     }
 

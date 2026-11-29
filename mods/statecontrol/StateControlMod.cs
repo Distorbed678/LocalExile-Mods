@@ -416,6 +416,7 @@ public sealed class StateControlMod : IMod
     /// Jewel's seed, conqueror and version, Thread of Hope's ring, a veiled modifier's seed.</summary>
     static bool PicksSomething(string stat) => stat.Contains("_index", StringComparison.Ordinal)
         || stat.StartsWith("local_unique_jewel_alternate_tree_", StringComparison.Ordinal)
+        || stat.StartsWith("unique_jewel_grants_notable_hash_part_", StringComparison.Ordinal)
         || stat is "local_jewel_variable_ring_radius_value" or "veiled_mod_seed";
 
     /// <summary>A stat where less is better: damage the character takes, what a skill costs, flask charges used,

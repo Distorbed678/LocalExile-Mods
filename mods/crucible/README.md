@@ -23,4 +23,6 @@ Configured via `settings.json`:
 
 ## Compatibility
 
-Requires LocalExile `0.7.0-beta` or later with the generic modding item hooks (`#1718`: `ItemModsWire`, `ItemExtraMods`, `GrantedPassives`, `CurrencyUse`, `CurrencyCrafted`).
+Requires LocalExile `0.7.1-beta` or later (includes the generic modding item hooks from `#1718`: `ItemModsWire`, `ItemExtraMods`, `GrantedPassives`, `CurrencyUse`, `CurrencyCrafted`).
+
+Because this mod adds the `Crucible` league, installing, enabling, or disabling it requires restarting the LocalExile servers.

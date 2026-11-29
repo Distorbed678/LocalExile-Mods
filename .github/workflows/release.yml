@@ -33,8 +33,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download 1.2.2 --repo LocalExile/LocalExile-ClientExtender --pattern LocalExile.Client.Sdk.1.2.2.nupkg --dir client-sdk
-          echo "e467d005dbe63b53b28c6980c75ce9c8d743bf7c3af6e35658a306849f117b4b  client-sdk/LocalExile.Client.Sdk.1.2.2.nupkg" | sha256sum -c
+          gh release download 1.2.3 --repo LocalExile/LocalExile-ClientExtender --pattern LocalExile.Client.Sdk.1.2.3.nupkg --dir client-sdk
+          echo "270938d9f4854d64e17f614a7cb60ce91bfcd3e3a1e733469e6e9194ec8002dc  client-sdk/LocalExile.Client.Sdk.1.2.3.nupkg" | sha256sum -c
       - name: Build the zip
         shell: pwsh
         run: ./LocalExile-Mods/tools/build-release.ps1 -Tag "$env:GITHUB_REF_NAME" -LocalExileRoot LocalExile -ClientSdkFeed client-sdk -OutFolder out

@@ -11,7 +11,7 @@ Brings Path of Exile 3.26 Mercenaries of Trarthus to every class and ascendancy 
 
 This is a **dual mod** (`nativeClient.required = false`):
 
-- **With LECE (`Client/` -> `mercenaries326.Client.dll`):** Unlocks the native **Hire** button in `EncounterMercenaryLoadout` for all classes and enables native drag-and-drop / Ctrl+click equipping of **Unique Body Armours** in `MercenaryLoadout`. The plugin activates automatically when this server mod is enabled and restores stock 3.29 client behavior immediately when disabled or unloaded.
+- **With LECE 1.2.3 or later (`Client/` -> `mercenaries326.Client.dll`):** Unlocks the native **Hire** button in `EncounterMercenaryLoadout` for all classes and enables native drag-and-drop / Ctrl+click equipping of **Unique Body Armours** in `MercenaryLoadout`. The plugin activates automatically when this server mod is enabled and restores stock 3.29 client behavior immediately when disabled or unloaded.
 - **Without LECE (vanilla client):** All server mechanics work out of the box, with `/merc326 hire` and `/merc326 equip` chat commands providing graceful fallbacks for the two client-side UI gates.
 
 ## Chat commands

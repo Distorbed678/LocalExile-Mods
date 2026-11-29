@@ -15,7 +15,7 @@
   "enabled": true,
   "nativeClient": {
     "required": false,
-    "sdkVersionRange": ">=1.2.0 <2.0.0",
+    "sdkVersionRange": ">=1.2.4 <2.0.0",
     "supportedBuilds": [
       "3.29.3d",
       "3.29.3c"

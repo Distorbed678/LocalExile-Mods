@@ -6,7 +6,7 @@ Adds an opt-in **Skip Campaign** toggle to Path of Exile 3.29 character creation
 
 This is a **dual mod** for LECE (formerly NativeMods), the LocalExile Client Extender (`nativeClient.required = false`, zero `rawAccess` required):
 
-- **With LECE (`Client/` -> `skip-campaign.Client.dll` + `client-assets/`):**
+- **With LECE 1.2.4 or later (`Client/` -> `skip-campaign.Client.dll` + `client-assets/`):**
   - Injects a **Skip Campaign** checkbox directly into every League Selection card (`LeagueOverlay` via `ScreenSlot.LeagueCardModes`) and the Create Character bar (`ScreenSlot.CreateCharacterBar`). All of them show one choice, for the character being created whatever its league.
   - Tags outgoing `C→S 0x12` (`CreateCharacter.S78`) with `|nm:skip_campaign=1` when checked, resets the checkbox on successful creation, and preserves it if creation fails (for example, name already taken).
   - Spawns the new character directly in Karui Shores at the configured level with `SuppressStartKit = true` (no Twilight Strand flash), applies all one-time progression on first login, and shows a green **Campaign Skipped** HUD toast.

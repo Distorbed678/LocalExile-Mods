@@ -72,6 +72,7 @@ works with. The maintainers publish the releases of the mods in this repository.
 | [thirdringslot](mods/thirdringslot/) | the third ring slot for every character, the stat The Unseen Hand grants, without the ascendancy |
 | [statecontrol](mods/statecontrol/) | testing and practice tools: save and load characters and the stash, fill, add and remove stash tabs, make level 100 characters; requires LocalExile #1170 and #1172 |
 | [crucible](mods/crucible/) | Crucible (3.21) league: in-zone Crucible Forges, branching weapon/shield passive trees, Magmatic Ore, sell-bonus vendor rewards, Geodes/Remnants, and Forge of the Titans tree combining; a league's mod |
+| [stashqol](mods/stashqol/) | Stash & inventory QoL: Deposit All, Vendor All, 12×5 Inventory Sort, Map 3→1 Upgrade, Blight Oil Cascade, Regex Item Roller, `Ctrl+Shift+RMB` Bulk Stack Use, PoB Passive Auto-Apply, and custom stash affinities (with optional LECE native UI and `/stashqol` fallback) |
 
 ## Contributing
 People and AI agents are both welcome. Start with [AGENTS.md](AGENTS.md): how a mod is laid out, the rules, and how to

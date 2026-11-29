@@ -27,9 +27,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      # What a mod's client half builds against (nativeClient in mod.json): pinned, and checked before it is used.
+      - name: Get the client SDK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 1.2.3 --repo LocalExile/LocalExile-ClientExtender --pattern LocalExile.Client.Sdk.1.2.3.nupkg --dir client-sdk
+          echo "270938d9f4854d64e17f614a7cb60ce91bfcd3e3a1e733469e6e9194ec8002dc  client-sdk/LocalExile.Client.Sdk.1.2.3.nupkg" | sha256sum -c
       - name: Build the zip
         shell: pwsh
-        run: ./LocalExile-Mods/tools/build-release.ps1 -Tag "$env:GITHUB_REF_NAME" -LocalExileRoot LocalExile -OutFolder out
+        run: ./LocalExile-Mods/tools/build-release.ps1 -Tag "$env:GITHUB_REF_NAME" -LocalExileRoot LocalExile -ClientSdkFeed client-sdk -OutFolder out
       - name: Draft the release
         shell: bash
         env:

@@ -28,6 +28,8 @@ public sealed class LootWeightsMod : IMod
             }
             items[type.Id] = factor;
         }
+        // A boss's own drops are rolled outside the pools: a weight of 0 removes them here.
+        var none = items.Where(item => item.Value == 0).Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         mod.Log($"Loot Weights: quantity x{choices.Quantity}, rarity x{choices.Rarity}, gold x{choices.Gold}, maps x{choices.Maps}; "
             + $"currency x{choices.Kinds.Currency}, gems x{choices.Kinds.Gems}, flasks x{choices.Kinds.Flasks}, "
             + $"equipment x{choices.Kinds.Equipment}; cards x{choices.MapExtras.Cards}, scarabs x{choices.MapExtras.Scarabs}; "
@@ -48,6 +50,7 @@ public sealed class LootWeightsMod : IMod
             weights.Scarabs *= choices.MapExtras.Scarabs;
             foreach (var (id, factor) in items)
                 weights.Items[id] = weights.Item(id) * factor;
+            if (none.Count > 0) drops.Changes.Add((drop, _) => none.Contains(drop.Type.Id) ? [] : [drop]);
         });
     }
 }

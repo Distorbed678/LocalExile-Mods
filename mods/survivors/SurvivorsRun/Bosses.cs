@@ -38,7 +38,7 @@ static partial class SurvivorsRunRules
             DamageType.Chaos, [SurvivorsBossMove.Burst, SurvivorsBossMove.Fan, SurvivorsBossMove.Blink], 5, 12, 0.9),
         5 => new("Metadata/Monsters/LeagueHeist/Boss/AdmiralDarnaw", "The Hollow Captain", 70,
             DamageType.Cold, [SurvivorsBossMove.Fan, SurvivorsBossMove.Ring, SurvivorsBossMove.Blink], 5, 12, 0.95),
-        _ => new("Metadata/Monsters/AtlasMemory/AngerBoss", "The Ember of Wrath", 50,
+        _ => new("Metadata/Monsters/BreachBosses/BreachBossFireMap", "The Ember of Wrath", 60,
             DamageType.Fire, [SurvivorsBossMove.Ring, SurvivorsBossMove.Burst, SurvivorsBossMove.Slam], 5, 11, 0.85),
     };
 

@@ -42,10 +42,11 @@ static partial class GmCommandsRules
     }
 
     /// <summary>A stat whose value says which one and not how much: the support gem a Forbidden Shako or a Pearl of
-    /// Tsoatha grants and its socket, a Timeless Jewel's seed, conqueror and version, Thread of Hope's ring, a veiled
-    /// mod's seed. They have a range in Mods.dat as rolls do, and its top would make another item.</summary>
+    /// Tsoatha grants and its socket, a Forbidden Flame's notable, a Timeless Jewel's seed, conqueror and version, Thread of
+    /// Hope's ring, a veiled mod's seed. They have a range in Mods.dat as rolls do, and its top would make another item.</summary>
     internal static bool PicksSomething(string stat) => stat.Contains("_index", StringComparison.Ordinal)
         || stat.StartsWith("local_unique_jewel_alternate_tree_", StringComparison.Ordinal)
+        || stat.StartsWith("unique_jewel_grants_notable_hash_part_", StringComparison.Ordinal)
         || stat is "local_jewel_variable_ring_radius_value" or "veiled_mod_seed";
 
     /// <summary>A stat where less is better, so its best roll is the bottom of its range: damage the character takes

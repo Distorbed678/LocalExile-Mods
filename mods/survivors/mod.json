@@ -3,9 +3,9 @@
   "name": "Survivors",
   "description": "The Survivors league: survive the horde; skills cast themselves, and each run level offers an upgrade.",
   "author": "GafGafGaf5612",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "compatibleClientVersions": [
-    "0.6.1-beta"
+    "0.7.0-beta"
   ],
   "kind": "feature",
   "leagues": "listed",

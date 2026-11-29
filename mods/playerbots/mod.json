@@ -5,7 +5,8 @@
   "author": "nikolos89",
   "version": "1.1.0",
   "compatibleClientVersions": [
-    "0.6.1-beta"
+    "0.6.1-beta",
+    "0.7.0-beta"
   ],
   "kind": "feature",
   "leagues": "listed",

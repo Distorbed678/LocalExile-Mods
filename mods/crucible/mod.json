@@ -1,9 +1,9 @@
 {
   "id": "crucible",
   "name": "Crucible",
-  "description": "Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench.",
+  "description": "Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench. Includes an optional LECE client plugin restoring the native Forge popup, branch selector, XP preview bar, click-and-hold channelling, completion highlights, and KB/M Orb of Scouring node unallocation.",
   "author": "evrydayjunglist",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibleClientVersions": [
     "0.7.1-beta"
   ],
@@ -11,5 +11,23 @@
   "leagues": "listed",
   "depends": [
     "Game"
-  ]
+  ],
+  "nativeClient": {
+    "required": false,
+    "depends": [],
+    "sdkVersionRange": ">=1.2.3 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "crucible.Client.dll",
+    "rawAccess": true,
+    "rawAccessJustification": "Hooks CrucibleRules::HandlePacket (0x1682b90), CrucibleRules::~CrucibleRules (0x16829c0), CrucibleWeaponSelect::OnWeaponClick (0x3e6630), CrucibleTreePage::OnBackClick (0x3e8540), and CrucibleTree::OnNodeMouseDown (0x3f7bf0) to restore the 3.21 Crucible Forge popup (weapon/inventory slot selector, passive-tree branch picker, Back button, live XP preview bar, popup click-and-hold channelling, completion item highlight, and KB/M Orb of Scouring unallocation) when the crucible server mod is active.",
+    "serverHalf": {
+      "id": "crucible",
+      "minVersion": "1.1.0",
+      "supportsGracefulFallback": true,
+      "channelName": "crucible"
+    }
+  }
 }

@@ -111,6 +111,8 @@ public static class CrucibleEncounter
     sealed class PlayerView
     {
         public bool InZone;
+        public bool WeaponLocked;
+        public int LastPreviewXp;
 
         // The item this player channels for.
         public byte TargetRow;
@@ -196,6 +198,7 @@ public static class CrucibleEncounter
 
         await Send(player, InstanceProtocol.AddRuleset(CrucibleProtocol.CrucibleRulesetRow),
             "0x001f ruleset CrucibleRules");
+        await CrucibleNativeBridge.SendStateAsync(player, enabled: true);
 
         if (!HasForge(player, out var encounter)) return;
         if (encounter.Device is { } device)
@@ -333,16 +336,100 @@ public static class CrucibleEncounter
         return skill is not null ? [skill] : [];
     }
 
-    /// <summary>Binds <c>crucible_channel</c> onto the first open skill-bar slot when granted. Ours: the real game
-    /// channels by click-and-hold in the popup, which the 3.29 client's empty popup cannot start.</summary>
+    /// <summary>Binds <c>crucible_channel</c> onto the first open skill-bar slot for vanilla clients without the LECE
+    /// <c>crucible</c> client plugin. When the LECE plugin is active, channelling starts natively by click-and-hold in
+    /// the restored Forge popup while <see cref="GrantedSkills"/> still grants <c>crucible_channel</c>.</summary>
     public static void OnSkillBarBuilding(Player player, ushort[] ids)
     {
         if (!HasForge(player, out var encounter) || encounter.Phase is Phase.Completed) return;
+        if (CrucibleNativeBridge.HasClientPlugin(player)) return;
         if (Array.IndexOf(ids, CrucibleChannelSkillId) >= 0) return;
         for (int i = 3; i < ids.Length; i++)
         {
             if (ids[i] == 0) { ids[i] = CrucibleChannelSkillId; return; }
         }
+    }
+
+    /// <summary>Handles C→S <c>0x02ca</c> <c>HostRuleset 0xA0</c> frames for the optional LECE <c>crucible</c> client plugin.</summary>
+    public static Task<bool> HandleHostRulesetPacket(Player player, byte[] message) =>
+        CrucibleNativeBridge.TryHandleRulesetActionAsync(
+            player,
+            message,
+            OnClientPluginReady,
+            HandlePopupSelectItem,
+            HandlePopupSelectNode);
+
+    static async Task OnClientPluginReady(Player player)
+    {
+        await CrucibleNativeBridge.SendStateAsync(player, enabled: true);
+        if (!HasForge(player, out var encounter) || encounter.Phase is Phase.Completed) return;
+
+        // Remove the vanilla action-bar binding if initial SkillBarBuilding ran before the LECE handshake arrived.
+        await SendSkillBar(player);
+
+        if (Views.TryGetValue(player, out var view) && view.InZone)
+        {
+            await SendPopupItemSync(player, view);
+            int previewXp;
+            await encounter.Gate.WaitAsync();
+            try { previewXp = ComputePreviewExperience(encounter); }
+            finally { encounter.Gate.Release(); }
+            view.LastPreviewXp = previewXp;
+            await CrucibleNativeBridge.SendXpPreviewAsync(player, previewXp);
+        }
+    }
+
+    static Task SendPopupItemSync(Player player, PlayerView view)
+    {
+        uint invId = view.TargetItemId != 0 ? PlayerInventories.InventoryId(view.TargetRow) : 0u;
+        return CrucibleNativeBridge.SendItemSyncAsync(player, invId, view.TargetItemId);
+    }
+
+    static int ComputePreviewExperience(EncounterState encounter)
+    {
+        int heldExpSum = 0;
+        foreach (var held in encounter.Held)
+            heldExpSum += held.Body.Variety?.ExperienceMultiplier ?? 0;
+        if (heldExpSum <= 0) return 0;
+        return (int)Math.Round(CrucibleTables.Current.BalanceFor(encounter.AreaLevel).Bar1
+            * (heldExpSum / XpReferenceSum) * ExperienceMultiplier);
+    }
+
+    /// <summary>Handles an item pick or Back (<c>(0, 0)</c>) from the LECE-restored Forge popup.</summary>
+    public static async Task HandlePopupSelectItem(Player player, uint inventoryId, uint itemId)
+    {
+        if (!HasForge(player, out var encounter) || encounter.Phase is not (Phase.Idle or Phase.Channeling)) return;
+        if (!Views.TryGetValue(player, out var view) || !view.InZone || view.WeaponLocked) return;
+
+        if (inventoryId == 0 && itemId == 0)
+        {
+            view.TargetItemId = 0;
+            view.VisualHash = 0;
+            view.ThemeTag = -1;
+            await WorldOf(player).RefreshStats();
+            await CrucibleNativeBridge.SendItemSyncAsync(player, 0, 0);
+            return;
+        }
+
+        if (PlayerInventories.Row(inventoryId) is byte itemRow
+            && await SelectTarget(player, itemRow, itemId, column: -1, row: 0))
+        {
+            await CrucibleNativeBridge.SendItemSyncAsync(player, inventoryId, itemId);
+            int previewXp;
+            await encounter.Gate.WaitAsync();
+            try { previewXp = ComputePreviewExperience(encounter); }
+            finally { encounter.Gate.Release(); }
+            view.LastPreviewXp = previewXp;
+            await CrucibleNativeBridge.SendXpPreviewAsync(player, previewXp);
+        }
+    }
+
+    /// <summary>Handles a passive tree branch click from the LECE-restored Forge popup.</summary>
+    public static async Task HandlePopupSelectNode(Player player, int column, int row)
+    {
+        if (!HasForge(player, out var encounter) || encounter.Phase is not (Phase.Idle or Phase.Channeling)) return;
+        if (!Views.TryGetValue(player, out var view) || !view.InZone || view.TargetItemId == 0) return;
+        await SelectTarget(player, view.TargetRow, view.TargetItemId, column, row);
     }
 
     // ---- the player's target -------------------------------------------------------------------------------------------
@@ -363,9 +450,20 @@ public static class CrucibleEncounter
     /// <summary>Handles C→S <c>0x02ca</c> for <c>CrucibleRules</c> (<c>0x89</c>).</summary>
     public static async Task<bool> HandleRulesetAction(Player player, ReadOnlyMemory<byte> payload)
     {
-        if (Views.TryGetValue(player, out var view) && ReadSelection(payload.Span, view) is var (inventory, item, column, row)
-            && PlayerInventories.Row(inventory) is byte itemRow)
-            await SelectTarget(player, itemRow, item, column, row);
+        if (Views.TryGetValue(player, out var view) && ReadSelection(payload.Span, view) is var (inventory, item, column, row))
+        {
+            if (inventory == 0 && item == 0)
+            {
+                await HandlePopupSelectItem(player, 0, 0);
+            }
+            else if (PlayerInventories.Row(inventory) is byte itemRow
+                && await SelectTarget(player, itemRow, item, column, row)
+                && column < 0
+                && CrucibleNativeBridge.HasClientPlugin(player))
+            {
+                await CrucibleNativeBridge.SendItemSyncAsync(player, inventory, item);
+            }
+        }
         return true;
     }
 
@@ -389,9 +487,9 @@ public static class CrucibleEncounter
     {
         if (!HasForge(player, out var encounter) || encounter.Phase is not (Phase.Idle or Phase.Channeling)) return false;
         if (!Views.TryGetValue(player, out var view) || !view.InZone) return false;
-        // The helmet only passes CanChannelInForge as the unique that may have a tree (stat 18439).
+        // Equipped weapon sets, unique Crucible helmet (stat 18439), or the 3.21.0b Page 0 MainInventory slot.
         if (itemRow is not (PlayerInventories.Weapon1 or PlayerInventories.Offhand1 or PlayerInventories.Weapon2
-            or PlayerInventories.Offhand2 or PlayerInventories.Helmet)
+            or PlayerInventories.Offhand2 or PlayerInventories.Helmet or PlayerInventories.MainInventory)
             || !Eligible(player, itemRow, itemId, out var found, out var type))
             return false;
 
@@ -500,7 +598,10 @@ public static class CrucibleEncounter
                 if (encounter.Phase == Phase.Channeling)
                 {
                     lock (encounter.Channellers) encounter.Channellers.Add(player);
-                    (view.Holding, view.Stream, view.Sequence, view.LastUseMs) = (true, false, sequence, Environment.TickCount64);
+                    // In Predictive mode, popup click-and-hold repeats starts and sends no release packet; arm the
+                    // stream timeout even on a 1-frame tap. Lockstep sends an explicit stop packet on mouse-up.
+                    bool popupStream = CrucibleNativeBridge.HasClientPlugin(player) && !player.Connection.LockstepClient;
+                    (view.Holding, view.Stream, view.Sequence, view.LastUseMs) = (true, popupStream, sequence, Environment.TickCount64);
                     started = true;
                 }
             }
@@ -526,6 +627,7 @@ public static class CrucibleEncounter
             player.LockstepSkill.Clear(finishChannel: true);
             player.LockstepUse = null;
         }
+        view.WeaponLocked = true;
         await SendWorldRecord(player, player.Id,
             InstanceProtocol.ActionStarted(player.Id, pos.X, pos.Y, device.X, device.Y, skillId, sequence, flags),
             "0x01ab CrucibleChannel start");
@@ -540,8 +642,12 @@ public static class CrucibleEncounter
         return true;
     }
 
-    public static bool IsHolding(Player player) =>
-        HasForge(player, out _) && Views.TryGetValue(player, out var view) && view.Holding;
+    public static bool IsHolding(Player player)
+    {
+        if (!HasForge(player, out _) || !Views.TryGetValue(player, out var view) || !view.Holding) return false;
+        view.LastUseMs = Environment.TickCount64;
+        return true;
+    }
 
     /// <summary>Handles C→S <c>0x0199</c> (the skill bar key was let go).</summary>
     public static async Task<bool> HandleChannelEnd(Player player)
@@ -625,7 +731,26 @@ public static class CrucibleEncounter
                     await Send(player, CrucibleProtocol.ForgeState(1), "0x02c9 CrucibleRules state=1");
                     await Send(player, CrucibleProtocol.ForgeCharge(encounter.Charge), null);
                 }
-                await EnsureTarget(player, view);
+                if (CrucibleNativeBridge.HasClientPlugin(player))
+                {
+                    if (!view.WeaponLocked)
+                    {
+                        view.TargetItemId = 0;
+                        view.VisualHash = 0;
+                        view.ThemeTag = -1;
+                    }
+                    await SendPopupItemSync(player, view);
+                    int previewXp;
+                    await encounter.Gate.WaitAsync();
+                    try { previewXp = ComputePreviewExperience(encounter); }
+                    finally { encounter.Gate.Release(); }
+                    view.LastPreviewXp = previewXp;
+                    await CrucibleNativeBridge.SendXpPreviewAsync(player, previewXp);
+                }
+                else
+                {
+                    await EnsureTarget(player, view);
+                }
                 await WorldOf(player).RefreshStats();
             }
             else if (view.InZone && distanceSquared > ZoneLeaveRadius * ZoneLeaveRadius)
@@ -637,12 +762,21 @@ public static class CrucibleEncounter
                 else
                 {
                     view.InZone = false;
+                    view.LastPreviewXp = 0;
+                    if (!view.WeaponLocked)
+                    {
+                        view.TargetItemId = 0;
+                        view.VisualHash = 0;
+                        view.ThemeTag = -1;
+                    }
                     if (Interlocked.Decrement(ref encounter.InZone) == 0 && encounter.Phase == Phase.Idle)
                     {
                         device.States["in_zone"] = 0;
                         await SendStates(player, [device]);
                     }
                     await Send(player, CrucibleProtocol.ForgeLeaveZone(), "0x02c9 CrucibleRules inZone=0");
+                    if (CrucibleNativeBridge.HasClientPlugin(player))
+                        await CrucibleNativeBridge.SendXpPreviewAsync(player, 0);
                     await WorldOf(player).RefreshStats();
                 }
             }
@@ -652,6 +786,7 @@ public static class CrucibleEncounter
         {
             bool release = false, stop = false;
             float charge = -1;
+            int previewXp = -1;
             var sends = new List<Task>();
             await encounter.Gate.WaitAsync();
             try
@@ -665,6 +800,7 @@ public static class CrucibleEncounter
                     charge = encounter.Charge = Math.Min(1f, encounter.Charge + (float)(dt / FullChargeSeconds));
                     while (encounter.Steps < ChargeSteps && encounter.Steps <= (int)(charge * ChargeSteps))
                         await Grow(player, encounter, device, sends);
+                    previewXp = ComputePreviewExperience(encounter);
                     // The client's action ends itself at 1.0 (0x141341390).
                     release = charge >= 1f;
                 }
@@ -674,6 +810,16 @@ public static class CrucibleEncounter
             // Sent after the gate: a player's stalled connection must not hold it.
             await Settle(Task.WhenAll(sends));
             if (charge >= 0) await Settle(BroadcastRules(player, CrucibleProtocol.ForgeCharge(charge)));
+            if (previewXp >= 0)
+            {
+                foreach (var member in Members(player))
+                {
+                    if (!CrucibleNativeBridge.HasClientPlugin(member)) continue;
+                    if (!Views.TryGetValue(member, out var mv) || !mv.InZone || mv.LastPreviewXp == previewXp) continue;
+                    mv.LastPreviewXp = previewXp;
+                    await Settle(CrucibleNativeBridge.SendXpPreviewAsync(member, previewXp));
+                }
+            }
             if (stop) await Stop(player, view, encounter);
             else if (release) await Release(player, encounter);
         }
@@ -926,6 +1072,7 @@ public static class CrucibleEncounter
     /// who stay.</summary>
     public static async Task OnPlayerLeaving(Player player)
     {
+        CrucibleNativeBridge.Remove(player);
         if (!Views.TryGetValue(player, out var view)) return;
         Views.Remove(player);
         if (player.Instance is null || !Instances.TryGetValue(player.Instance, out var encounter)) return;
@@ -986,6 +1133,19 @@ public static class CrucibleEncounter
             await Settle(Send(channeller,
                 InstanceItems.InventoryChange(PlayerInventories.InventoryId(itemRow), items.NextRevision(itemRow), [itemId], [updated]),
                 $"0x00bf inventory {PlayerInventories.InventoryId(itemRow)}: Crucible Forge +{experience} XP on {type.Name}"));
+
+            // 3.21 op 7 completion visuals: native MiscAnimated effect on the player (vanilla + LECE) and inventory highlight (LECE).
+            bool leveledUp = revealedNow || newlyAllocated > 0;
+            ushort? animRow = leveledUp ? CrucibleTables.Current.CompleteLevelUpAnimated : CrucibleTables.Current.CompleteXpAnimated;
+            if (animRow is ushort anim)
+            {
+                await Settle(BroadcastRules(player,
+                    InstanceEntities.MiscObjectSpawn(anim, miscAnimated: true, entityId: channeller.Id),
+                    $"0x01ca Crucible completion effect (levelUp={leveledUp})"));
+            }
+            if (leveledUp && CrucibleNativeBridge.HasClientPlugin(channeller))
+                await Settle(CrucibleNativeBridge.SendCompletedAsync(channeller, PlayerInventories.InventoryId(itemRow), itemId));
+
             Console.WriteLine($"[crucible] {CharacterName(channeller)} completed Forge: +{experience} XP on {type.Name} " +
                 $"(killed {encounter.KilledExperience}, revealed={revealedNow}, allocated={newlyAllocated})");
         }

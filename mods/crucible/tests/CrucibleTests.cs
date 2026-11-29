@@ -424,4 +424,96 @@ public sealed class CrucibleTests : IDisposable
             Program.SetGameLogic(previousLogic!);
         }
     }
+
+    [Fact]
+    public async Task Crucible_native_bridge_protocol_and_completion_vfx_tables()
+    {
+        var previousLogic = Program.GameLogicOrNull;
+        Program.SetGameLogic(new GameServer.Modules.Game.GameLogic());
+        TestEnvironment.OpenOwnSaves($"crucible-bridge-{Guid.NewGuid():N}");
+        try
+        {
+            // 1. Completion MiscAnimated rows resolve cleanly from client tables.
+            Assert.NotNull(CrucibleTables.Current.CompleteXpAnimated);
+            Assert.NotNull(CrucibleTables.Current.CompleteLevelUpAnimated);
+            Assert.NotEqual(CrucibleTables.Current.CompleteXpAnimated, CrucibleTables.Current.CompleteLevelUpAnimated);
+
+            // 2. HostRuleset 0xA0 NMOD envelope round-trip.
+            byte[] encoded = CrucibleNativeBridge.EncodeEnvelope("crucible", CrucibleNativeBridge.ItemSyncMessageType, "{\"inventoryId\":3,\"itemId\":42}", 7);
+            Assert.True(CrucibleNativeBridge.TryDecodeEnvelope(encoded, out string ch, out string mt, out string json));
+            Assert.Equal("crucible", ch);
+            Assert.Equal(CrucibleNativeBridge.ItemSyncMessageType, mt);
+            Assert.Equal("{\"inventoryId\":3,\"itemId\":42}", json);
+
+            // 3. Handshake detection + SelectItem / SelectNode dispatch + non-crucible passthrough.
+            static byte[] RulesetAction(byte row, byte[] payload)
+            {
+                byte[] pkt = InstanceRulesets.Data(row, payload);
+                pkt[0] = (byte)(InstanceRulesets.ActionId >> 8);
+                pkt[1] = (byte)(InstanceRulesets.ActionId & 0xff);
+                return pkt;
+            }
+
+            var player = new Player(new(1, "crucible", 100, 100, 100, 100, null, []), 1, 1) { Closed = true };
+            try
+            {
+                bool readyCalled = false;
+                (uint Inv, uint Item)? pickedItem = null;
+                (int Col, int Row)? pickedNode = null;
+
+                byte[] handshakeFrame = CrucibleNativeBridge.EncodeEnvelope(
+                    CrucibleNativeBridge.SystemChannel,
+                    CrucibleNativeBridge.ClientHandshakeType,
+                    "{\"installedMods\":[{\"id\":\"crucible\",\"version\":\"1.1.0\"}]}",
+                    1);
+                byte[] handshakePkt = RulesetAction(CrucibleNativeBridge.HostRulesetId, handshakeFrame);
+                // ClientHandshake always returns false so other dual mods & external bus observe it too.
+                Assert.False(await CrucibleNativeBridge.TryHandleRulesetActionAsync(
+                    player, handshakePkt,
+                    _ => { readyCalled = true; return Task.CompletedTask; },
+                    (_, _, _) => Task.CompletedTask,
+                    (_, _, _) => Task.CompletedTask));
+                Assert.True(readyCalled);
+                Assert.True(CrucibleNativeBridge.HasClientPlugin(player));
+
+                byte[] selectItemPkt = RulesetAction(
+                    CrucibleNativeBridge.HostRulesetId,
+                    CrucibleNativeBridge.EncodeEnvelope("crucible", CrucibleNativeBridge.SelectItemMessageType, "{\"inventoryId\":1,\"itemId\":99}", 2));
+                Assert.True(await CrucibleNativeBridge.TryHandleRulesetActionAsync(
+                    player, selectItemPkt,
+                    _ => Task.CompletedTask,
+                    (_, inv, item) => { pickedItem = (inv, item); return Task.CompletedTask; },
+                    (_, _, _) => Task.CompletedTask));
+                Assert.Equal((1u, 99u), pickedItem);
+
+                byte[] selectNodePkt = RulesetAction(
+                    CrucibleNativeBridge.HostRulesetId,
+                    CrucibleNativeBridge.EncodeEnvelope("crucible", CrucibleNativeBridge.SelectNodeMessageType, "{\"column\":2,\"row\":1}", 3));
+                Assert.True(await CrucibleNativeBridge.TryHandleRulesetActionAsync(
+                    player, selectNodePkt,
+                    _ => Task.CompletedTask,
+                    (_, _, _) => Task.CompletedTask,
+                    (_, col, row) => { pickedNode = (col, row); return Task.CompletedTask; }));
+                Assert.Equal((2, 1), pickedNode);
+
+                // Messages for other mods on HostRuleset 0xA0 are left unhandled (return false).
+                byte[] otherModPkt = RulesetAction(
+                    CrucibleNativeBridge.HostRulesetId,
+                    CrucibleNativeBridge.EncodeEnvelope("mercenaries326", "Mercenaries326StateSync", "{}", 4));
+                Assert.False(await CrucibleNativeBridge.TryHandleRulesetActionAsync(
+                    player, otherModPkt,
+                    _ => Task.CompletedTask,
+                    (_, _, _) => Task.CompletedTask,
+                    (_, _, _) => Task.CompletedTask));
+            }
+            finally
+            {
+                CrucibleNativeBridge.Remove(player);
+            }
+        }
+        finally
+        {
+            Program.SetGameLogic(previousLogic!);
+        }
+    }
 }

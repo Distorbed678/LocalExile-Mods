@@ -89,6 +89,9 @@ public sealed class CrucibleTables
     /// no actions), and its art by rarity, <c>BuffVisuals</c> <c>crucible_stasis</c>, <c>_magic</c>, <c>_rare</c>, <c>_unique</c>.</summary>
     public ushort? FrozenBuff { get; }
     public ushort?[] StasisVisuals { get; }
+    /// <summary><c>MiscAnimated</c> rows for 3.21 op 7 Forge completion effects on the player (<c>xp_gain.ao</c> / <c>level_up.ao</c>).</summary>
+    public ushort? CompleteXpAnimated { get; }
+    public ushort? CompleteLevelUpAnimated { get; }
 
     readonly LevelBalance?[] _balance;
     readonly int[] _moreLife;
@@ -165,6 +168,12 @@ public sealed class CrucibleTables
             .ToDictionary(r => r.Text("Id")!, r => (ushort)r.Index);
         StasisVisuals = [.. new[] { "", "_magic", "_rare", "_unique" }
             .Select(suffix => visuals.TryGetValue("crucible_stasis" + suffix, out ushort row) ? row : (ushort?)null)];
+
+        var miscAnimated = ClientTables.TableOrEmpty("MiscAnimated");
+        CompleteXpAnimated = miscAnimated.FirstOrDefault(r => r.Text("Id") == "CrucibleCompletePlayer")
+            is { Table: not null } xpAnim ? (ushort)xpAnim.Index : null;
+        CompleteLevelUpAnimated = miscAnimated.FirstOrDefault(r => r.Text("Id") == "CrucibleCompletePlayerLevelUp")
+            is { Table: not null } lvlAnim ? (ushort)lvlAnim.Index : null;
 
         var shared = ObjectTypes.SharedStates();
         var objects = new Dictionary<string, ObjectTypeInfo>(StringComparer.Ordinal);
